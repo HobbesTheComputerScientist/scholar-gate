@@ -156,10 +156,11 @@ verifies a passed `orient_checks` row).
 subject-matter questions (explain a mechanism, apply it to a scenario,
 compare/misconception) from the topic, experience level, and what the coach
 taught, plus 1 project question. Each has a hidden rubric (stripped from API
-responses) and a hint. Grading: the heuristic gate in `lib/orient/check.ts`
-(≥25 words, not copied) runs first, then the model scores each answer 0–100
-against its rubric with feedback; the mean must be ≥ 75. If no model is
-available, both steps fall back to the template questions and heuristic.
+responses) and a hint. Grading: the model scores every non-blank answer 0–100
+against its rubric with feedback (no minimum length); the mean must be ≥ 75.
+A failed attempt can be revised and resubmitted; a passed one is final. If no
+model is available, both steps fall back to the template questions and the
+heuristic in `lib/orient/check.ts` (≥12 words, not copied).
 
 **Find-question exit:** chosen question, novelty claim, ≥3 saved papers, ≥1
 decision. There is no Phase 3 UI.

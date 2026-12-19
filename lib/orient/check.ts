@@ -7,8 +7,17 @@ import type {
 /** Percent (0–100) a student needs to enter Phase 2. */
 export const ORIENT_CHECK_PASS_SCORE = 75;
 
-/** Minimum words for an answer to count as a genuine explanation. */
-export const MIN_ANSWER_WORDS = 25;
+/** Suggested length, shown to the student. Guidance only, never enforced. */
+export const ANSWER_LENGTH_GUIDE = "2–4 sentences";
+
+/** Matches the API's limit on one answer. */
+export const MAX_ANSWER_CHARS = 4000;
+
+/**
+ * Minimum words for the offline heuristic only: with no model to judge the
+ * content, length is the one signal of effort. AI grading has no minimum.
+ */
+export const HEURISTIC_MIN_WORDS = 12;
 
 /**
  * Builds comprehension questions from the student's own Brain. Pure and
@@ -67,11 +76,12 @@ export function buildOrientCheckQuestions(
 }
 
 function words(text: string): string[] {
-  return text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
-export function countWords(text: string): number {
-  return words(text).length;
+/** True when there is nothing to grade (empty, or only punctuation). */
+export function isBlankAnswer(text: string): boolean {
+  return words(text).length === 0;
 }
 
 /** Share of the answer's words that also appear in `source`. */
@@ -92,8 +102,9 @@ export type OrientCheckGrade = {
 };
 
 /**
- * Heuristic grader (effort gate and offline fallback): an answer counts when it is long enough and is
- * not mostly a copy of the question or of text already in the Brain.
+ * Heuristic grader, used only when no model is available: an answer counts
+ * when it is long enough and is not mostly a copy of the question or of text
+ * already in the Brain.
  */
 export function gradeOrientCheck(
   questions: OrientCheckQuestion[],
@@ -110,11 +121,11 @@ export function gradeOrientCheck(
   const perQuestion = questions.map((question) => {
     const answer =
       answers.find((a) => a.questionId === question.id)?.answer.trim() ?? "";
-    if (words(answer).length < MIN_ANSWER_WORDS) {
+    if (words(answer).length < HEURISTIC_MIN_WORDS) {
       return {
         questionId: question.id,
         passed: false,
-        reason: `Explain in at least ${MIN_ANSWER_WORDS} words.`,
+        reason: `Say a little more: at least ${HEURISTIC_MIN_WORDS} words.`,
       };
     }
     if (overlap(answer, `${question.prompt} ${brainText}`) > 0.8) {

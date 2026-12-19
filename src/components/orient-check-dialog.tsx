@@ -14,9 +14,10 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import type { OrientCheck } from "@/lib/db/types";
 import {
-  MIN_ANSWER_WORDS,
+  ANSWER_LENGTH_GUIDE,
+  MAX_ANSWER_CHARS,
   ORIENT_CHECK_PASS_SCORE,
-  countWords,
+  isBlankAnswer,
 } from "@/lib/orient/check";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +30,12 @@ type QuestionResult = {
 
 type Stage =
   | { kind: "intro" }
-  | { kind: "answering"; check: OrientCheck }
+  | {
+      kind: "answering";
+      check: OrientCheck;
+      /** Feedback from the last attempt, when revising. */
+      results?: QuestionResult[];
+    }
   | { kind: "result"; check: OrientCheck; results: QuestionResult[] };
 
 export type OrientCheckDialogProps = {
@@ -95,6 +101,12 @@ export function OrientCheckDialog({
     }
   }
 
+  const unanswered =
+    stage.kind === "answering"
+      ? stage.check.questions.filter((q) => isBlankAnswer(answers[q.id] ?? ""))
+          .length
+      : 0;
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (stage.kind !== "answering") return;
@@ -142,12 +154,13 @@ export function OrientCheckDialog({
               you, plus one about how you would study your own question.
             </p>
             <p>
-              Answer each in at least {MIN_ANSWER_WORDS} words, in your own
-              words. Each answer is graded on understanding, and you&apos;ll get
-              feedback on what to review.
+              Aim for {ANSWER_LENGTH_GUIDE} per question, in your own words.
+              There is no minimum length: you&apos;re graded on understanding,
+              and you&apos;ll get feedback on what to review.
             </p>
             <p className="text-muted-foreground">
-              You can retake it as many times as you need.
+              If you don&apos;t pass, you can revise your answers or get new
+              questions, as many times as you need.
             </p>
           </div>
         ) : null}
@@ -156,8 +169,9 @@ export function OrientCheckDialog({
           <form id="orient-check-form" className="space-y-5" onSubmit={submit}>
             {stage.check.questions.map((question, index) => {
               const value = answers[question.id] ?? "";
-              const wordCount = countWords(value);
-              const enough = wordCount >= MIN_ANSWER_WORDS;
+              const last = stage.results?.find(
+                (row) => row.questionId === question.id,
+              );
               return (
                 <div key={question.id} className="space-y-1.5">
                   <label
@@ -171,9 +185,31 @@ export function OrientCheckDialog({
                       Hint: {question.hint}
                     </p>
                   ) : null}
+                  {last ? (
+                    <p
+                      id={`oc-${question.id}-feedback`}
+                      className={cn(
+                        "rounded-md border px-2.5 py-1.5 text-xs leading-relaxed",
+                        last.passed
+                          ? "border-primary/30 bg-primary/5"
+                          : "border-destructive/40 bg-destructive/10",
+                      )}
+                    >
+                      <span className="font-medium">
+                        Last attempt
+                        {typeof last.score === "number" ? ` · ${last.score}%` : ""}:
+                      </span>{" "}
+                      {last.reason}
+                    </p>
+                  ) : null}
                   <Textarea
                     id={`oc-${question.id}`}
                     rows={4}
+                    maxLength={MAX_ANSWER_CHARS}
+                    placeholder={`Aim for ${ANSWER_LENGTH_GUIDE}, in your own words.`}
+                    aria-describedby={
+                      last ? `oc-${question.id}-feedback` : undefined
+                    }
                     value={value}
                     disabled={busy}
                     onChange={(event) =>
@@ -183,14 +219,6 @@ export function OrientCheckDialog({
                       }))
                     }
                   />
-                  <p
-                    className={cn(
-                      "text-right text-xs",
-                      enough ? "text-primary" : "text-muted-foreground",
-                    )}
-                  >
-                    {wordCount} / {MIN_ANSWER_WORDS} words
-                  </p>
                 </div>
               );
             })}
@@ -214,7 +242,7 @@ export function OrientCheckDialog({
               <p className="text-xs text-muted-foreground">
                 {stage.check.passed
                   ? "Phase 2 is unlocked once your other exit criteria are met."
-                  : `You need ${ORIENT_CHECK_PASS_SCORE}%. Revise the answers marked below and retake.`}
+                  : `You need ${ORIENT_CHECK_PASS_SCORE}%. Revise the answers marked below, or get new questions.`}
               </p>
             </div>
             <ul className="space-y-2">
@@ -259,9 +287,22 @@ export function OrientCheckDialog({
             </Button>
           ) : null}
           {stage.kind === "answering" ? (
-            <Button type="submit" form="orient-check-form" disabled={busy}>
-              {busy ? "Grading your answers…" : "Submit answers"}
-            </Button>
+            <>
+              {unanswered > 0 ? (
+                <p className="self-center text-xs text-muted-foreground">
+                  {unanswered === 1
+                    ? "1 question left to answer"
+                    : `${unanswered} questions left to answer`}
+                </p>
+              ) : null}
+              <Button
+                type="submit"
+                form="orient-check-form"
+                disabled={busy || unanswered > 0}
+              >
+                {busy ? "Grading your answers…" : "Submit answers"}
+              </Button>
+            </>
           ) : null}
           {stage.kind === "result" ? (
             stage.check.passed ? (
@@ -269,9 +310,29 @@ export function OrientCheckDialog({
                 Done
               </Button>
             ) : (
-              <Button type="button" disabled={busy} onClick={() => void start()}>
-                {busy ? "Preparing…" : "Retake"}
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void start()}
+                >
+                  {busy ? "Preparing…" : "New questions"}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    setStage({
+                      kind: "answering",
+                      check: stage.check,
+                      results: stage.results,
+                    })
+                  }
+                >
+                  Revise answers
+                </Button>
+              </>
             )
           ) : null}
         </DialogFooter>

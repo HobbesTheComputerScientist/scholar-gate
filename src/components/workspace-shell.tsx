@@ -280,6 +280,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
         </aside>
         <section className="h-[70dvh] rounded-xl border border-slate-800 bg-slate-900 p-4 lg:h-auto lg:min-h-0">
           <ChatPanel
+            topic={project.state.interest}
             messages={messages}
             sending={sending}
             notices={chatNotices}

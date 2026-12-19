@@ -8,11 +8,14 @@ import { Markdown } from "@/src/components/markdown";
 import type { ChatMessage, ProposedPatch } from "@/lib/db/types";
 
 export function ChatPanel({
+  topic,
   messages,
   sending,
   notices,
   onSend,
 }: {
+  /** The project's topic, used in the opening message. */
+  topic: string;
   messages: ChatMessage[];
   sending: boolean;
   /** Short status lines from the last turn (fallbacks, profile updates). */
@@ -46,12 +49,7 @@ export function ChatPanel({
         ref={scrollRef}
         className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1"
       >
-        {messages.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-slate-700 bg-slate-950/40 px-4 py-3 text-sm text-muted-foreground">
-            Tell the coach what you are curious about. It will ask questions and
-            suggest updates to your Project Brain for you to review.
-          </p>
-        ) : null}
+        <OpeningMessage topic={topic} />
         {messages.map((message) => (
           <article
             key={message.id}
@@ -89,7 +87,11 @@ export function ChatPanel({
         <Textarea
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder="Write in your own words…"
+          placeholder={
+            messages.length === 0
+              ? "What do you already know, and what are you curious about?"
+              : "Write in your own words…"
+          }
           disabled={sending}
           rows={3}
         />
@@ -100,6 +102,36 @@ export function ChatPanel({
         </div>
       </form>
     </div>
+  );
+}
+
+/** Fixed welcome shown at the top of every project chat (not stored). */
+function OpeningMessage({ topic }: { topic: string }) {
+  return (
+    <article className="mr-8 space-y-2 rounded-xl rounded-bl-sm border border-slate-800 bg-slate-950/60 px-3 py-2 text-sm leading-relaxed">
+      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        Coach
+      </p>
+      <p>
+        Welcome! I&apos;m your research coach. I&apos;ll help you learn{" "}
+        {topic.trim() ? (
+          <span className="font-medium text-sky-300">{topic.trim()}</span>
+        ) : (
+          "your topic"
+        )}{" "}
+        and find a research question of your own.
+      </p>
+      <p>To get started, send me a message with:</p>
+      <ol className="list-decimal space-y-0.5 pl-5">
+        <li>what you already know about the topic (nothing yet is fine)</li>
+        <li>what makes you curious about it</li>
+        <li>any limits, like your deadline or the tools and data you have</li>
+      </ol>
+      <p className="text-muted-foreground">
+        I&apos;ll explain the key ideas and suggest real papers to read. When you
+        feel ready, take the comprehension check to work toward Phase 2.
+      </p>
+    </article>
   );
 }
 

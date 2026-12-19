@@ -93,8 +93,9 @@ export async function POST(request: Request, context: Ctx) {
     if (!existing || existing.projectId !== id) {
       return jsonError("Orient check not found.", 404);
     }
-    if (existing.studentAnswers.length > 0) {
-      return jsonError("This check was already submitted. Start a new one.", 400);
+    // A failed attempt can be revised and resubmitted; a passed one is final.
+    if (existing.passed) {
+      return jsonError("You already passed this check.", 400);
     }
 
     const grade = await gradeOrientCheckWithAI(

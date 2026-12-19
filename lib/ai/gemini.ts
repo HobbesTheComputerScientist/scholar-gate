@@ -95,6 +95,8 @@ export async function generateWithFallback(params: {
   /** Use only primaryModel (e.g. to continue a turn with thought signatures). */
   pinModel?: boolean;
   timeoutMs?: number;
+  /** Stop trying further models once this much time has passed. */
+  totalTimeoutMs?: number;
 }): Promise<{ response: GenerateContentResponse; model: string }> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) throw new GeminiUnavailableError(new Error("GEMINI_API_KEY is not set"));
@@ -104,11 +106,14 @@ export async function generateWithFallback(params: {
     params.pinModel && params.primaryModel
       ? [params.primaryModel]
       : modelChain(params.primaryModel);
+  const deadline = Date.now() + (params.totalTimeoutMs ?? Infinity);
   for (const model of models) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
     const abort = new AbortController();
     const timer = setTimeout(
       () => abort.abort(new Error("timed out")),
-      params.timeoutMs ?? FIRST_CHUNK_TIMEOUT_MS * 2,
+      Math.min(params.timeoutMs ?? FIRST_CHUNK_TIMEOUT_MS * 2, remaining),
     );
     try {
       const response = await ai.models.generateContent({
