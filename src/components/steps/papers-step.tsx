@@ -1,20 +1,21 @@
 "use client";
 
 import { Check, ExternalLink, Trash2 } from "lucide-react";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { PaperExplanation } from "@/lib/ai/study-aids";
+import type { PaperExplanation, SearchPlan } from "@/lib/ai/study-aids";
 import { api, messageOf } from "@/lib/client/api";
 import type { Paper, PaperStance } from "@/lib/db/types";
-import { toSearchWords } from "@/lib/papers/search-words";
+import { discussedPapers, isDiscussed } from "@/lib/discussions";
 import {
   DEFAULT_STANCE_FOR_MODE,
   type PaperHit,
   type PaperSearchMode,
 } from "@/lib/papers/openalex";
 import { PAPERS_NEEDED } from "@/lib/phases/gates";
+import { DiscussionThread } from "@/src/components/discussion";
 import { Chip, ErrorNote, FieldLabel, StepIntro, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
 
@@ -33,13 +34,15 @@ const STANCES: Record<PaperStance, string> = {
 
 export function PapersStep() {
   const { project, papers, reload } = useWorkspace();
-  const [query, setQuery] = useState(() => toSearchWords(project.state.interest));
+  const [query, setQuery] = useState("");
   const [mode, setMode] = useState<PaperSearchMode>("general");
   const [hits, setHits] = useState<PaperHit[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
-  const started = useRef(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const saved = useRef<HTMLElement>(null);
+  const results = useRef<HTMLElement>(null);
   const latest = useRef(0);
 
   async function search(words: string, nextMode: PaperSearchMode) {
@@ -59,14 +62,11 @@ export function PapersStep() {
     }
   }
 
-  // Start with results for their topic instead of an empty page.
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    void (async () => {
-      await search(query, mode);
-    })();
-  });
+  function discuss(externalId: string) {
+    setOpenId(externalId);
+    // Wait for a paper that was just saved to appear in the list.
+    requestAnimationFrame(() => saved.current?.scrollIntoView({ block: "start" }));
+  }
 
   async function savePaper(hit: PaperHit) {
     setSavingId(hit.externalId);
@@ -83,18 +83,26 @@ export function PapersStep() {
     }
   }
 
-  const enough = papers.length >= PAPERS_NEEDED;
-
   return (
     <div className="space-y-8">
       <StepIntro title="Find real studies">
-        Save at least three papers that help with your questions. You don&apos;t have to read every
-        word: tap &ldquo;Explain simply&rdquo; to see what each one is about.
+        Find five papers that help with your questions, and talk each one over with your coach. You
+        don&apos;t have to read every word: start with the summary, or tap &ldquo;Explain simply&rdquo;.
       </StepIntro>
 
-      <SavedPapers papers={papers} enough={enough} />
+      <SavedPapers ref={saved} openId={openId} onOpen={setOpenId} />
 
-      <section className="space-y-4">
+      <SearchPlanner
+        onSearch={(words) => {
+          setQuery(words);
+          setMode("general");
+          void search(words, "general").then(() =>
+            requestAnimationFrame(() => results.current?.scrollIntoView({ block: "start" })),
+          );
+        }}
+      />
+
+      <section ref={results} className="scroll-mt-6 space-y-4 border-t border-slate-800 pt-8">
         <form
           className="space-y-3"
           onSubmit={(event: FormEvent) => {
@@ -152,6 +160,7 @@ export function PapersStep() {
                 saved={papers.some((paper) => paper.externalId === hit.externalId)}
                 saving={savingId === hit.externalId}
                 onSave={() => void savePaper(hit)}
+                onDiscuss={() => discuss(hit.externalId)}
               />
             ))}
           </ul>
@@ -173,12 +182,14 @@ function PaperResult({
   saved,
   saving,
   onSave,
+  onDiscuss,
 }: {
   hit: PaperHit;
   topic: string;
   saved: boolean;
   saving: boolean;
   onSave: () => void;
+  onDiscuss: () => void;
 }) {
   const [explanation, setExplanation] = useState<PaperExplanation | null>(null);
   const [explaining, setExplaining] = useState(false);
@@ -229,17 +240,15 @@ function PaperResult({
       {error ? <ErrorNote>{error}</ErrorNote> : null}
 
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant={saved ? "ghost" : "default"} disabled={saved || saving} onClick={onSave}>
-          {saved ? (
-            <>
-              <Check aria-hidden /> Saved
-            </>
-          ) : saving ? (
-            <Working>Saving</Working>
-          ) : (
-            "Save"
-          )}
-        </Button>
+        {saved ? (
+          <Button size="sm" onClick={onDiscuss}>
+            <Check aria-hidden /> Saved. Discuss it
+          </Button>
+        ) : (
+          <Button size="sm" disabled={saving} onClick={onSave}>
+            {saving ? <Working>Saving</Working> : "Save"}
+          </Button>
+        )}
         {canExplain && !explanation ? (
           <Button size="sm" variant="outline" disabled={explaining} onClick={() => void explain()}>
             {explaining ? <Working>Reading it</Working> : "Explain simply"}
@@ -286,9 +295,103 @@ function Explanation({ explanation }: { explanation: PaperExplanation }) {
   );
 }
 
-function SavedPapers({ papers, enough }: { papers: Paper[]; enough: boolean }) {
-  const { reload, goTo } = useWorkspace();
+/** The student proposes search words; the coach builds on them. */
+function SearchPlanner({ onSearch }: { onSearch: (words: string) => void }) {
+  const { project } = useWorkspace();
+  const ideas = project.state.candidateQuestions.filter((idea) => idea.text.trim());
+  const [question, setQuestion] = useState(ideas[0]?.text ?? project.state.interest);
+  const [words, setWords] = useState("");
+  const [plan, setPlan] = useState<SearchPlan | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || words.trim().length < 2) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const body = await api<{ plan: SearchPlan }>(`/api/projects/${project.id}/search-plan`, {
+        body: { question: question.slice(0, 600), words },
+      });
+      setPlan(body.plan);
+    } catch (planError) {
+      setError(messageOf(planError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-4" aria-labelledby="planner-heading">
+      <h3 id="planner-heading" className="text-lg font-semibold">
+        Plan your search with your coach
+      </h3>
+      {ideas.length > 1 ? (
+        <div className="space-y-2">
+          <p className="text-sm text-slate-300">Which question do you want evidence on?</p>
+          <div className="flex flex-wrap gap-2">
+            {ideas.map((idea) => (
+              <Chip key={idea.id} selected={question === idea.text} onClick={() => setQuestion(idea.text)}>
+                {idea.text}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      <form className="space-y-3" onSubmit={(event) => void submit(event)}>
+        <FieldLabel
+          htmlFor="planner-words"
+          label="What words would you search for?"
+          help="Take a guess. Your coach will help you find the words researchers use."
+        />
+        <div className="flex gap-2">
+          <Input
+            id="planner-words"
+            value={words}
+            maxLength={200}
+            autoComplete="off"
+            onChange={(event) => setWords(event.target.value)}
+          />
+          <Button type="submit" disabled={busy || words.trim().length < 2}>
+            {busy ? <Working>Thinking</Working> : "Plan it"}
+          </Button>
+        </div>
+      </form>
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+      {plan ? (
+        <div className="space-y-4 rounded-xl bg-slate-900 p-4 sm:p-5">
+          <p className="text-pretty text-sm leading-relaxed">
+            <span className="font-medium text-sky-300">Coach: </span>
+            {plan.feedback}
+          </p>
+          <ol className="space-y-4">
+            {plan.searches.map((row) => (
+              <li key={row.words} className="space-y-1.5">
+                <Chip onClick={() => onSearch(row.words)}>Search &ldquo;{row.words}&rdquo;</Chip>
+                <p className="text-pretty text-sm leading-relaxed text-slate-300">{row.purpose}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function SavedPapers({
+  ref,
+  openId,
+  onOpen,
+}: {
+  ref: React.Ref<HTMLElement>;
+  openId: string | null;
+  onOpen: (externalId: string | null) => void;
+}) {
+  const { project, papers, steps, reload, goTo } = useWorkspace();
+  const [error, setError] = useState<string | null>(null);
+  const discussed = discussedPapers(project.state, papers).length;
+  const done = steps.find((step) => step.id === "papers")?.done;
 
   async function run(action: () => Promise<unknown>) {
     setError(null);
@@ -301,11 +404,12 @@ function SavedPapers({ papers, enough }: { papers: Paper[]; enough: boolean }) {
   }
 
   return (
-    <section className="space-y-3" aria-labelledby="saved-heading">
+    <section ref={ref} className="scroll-mt-6 space-y-3" aria-labelledby="saved-heading">
       <h3 id="saved-heading" className="font-medium">
         Your papers{" "}
         <span className="font-normal text-slate-400">
-          {enough ? `${papers.length} saved` : `${papers.length} of ${PAPERS_NEEDED}`}
+          {Math.min(papers.length, PAPERS_NEEDED)} of {PAPERS_NEEDED} saved,{" "}
+          {Math.min(discussed, PAPERS_NEEDED)} of {PAPERS_NEEDED} discussed
         </span>
       </h3>
       {error ? <ErrorNote>{error}</ErrorNote> : null}
@@ -313,60 +417,99 @@ function SavedPapers({ papers, enough }: { papers: Paper[]; enough: boolean }) {
         <p className="text-sm text-slate-400">Papers you save will show up here.</p>
       ) : (
         <ul className="divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-900">
-          {papers.map((paper) => {
-            const link = paper.openAccessUrl ?? paper.url;
-            return (
-              <li key={paper.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-                <div className="min-w-48 flex-1">
-                  {link ? (
-                    <a
-                      href={link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-pretty text-sm font-medium leading-snug hover:underline"
-                    >
-                      {paper.title}
-                    </a>
-                  ) : (
-                    <p className="text-sm font-medium leading-snug">{paper.title}</p>
-                  )}
-                  <p className="text-sm text-slate-400">{byline(paper)}</p>
-                </div>
-                <div className="flex items-center gap-1">
-                  <select
-                    aria-label={`How does ${paper.title} relate to your idea?`}
-                    value={paper.stance}
-                    className="h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onChange={(event) =>
-                      void run(() =>
-                        api(`/api/papers/${paper.id}`, {
-                          method: "PATCH",
-                          body: { stance: event.target.value },
-                        }),
-                      )
-                    }
-                  >
-                    {Object.entries(STANCES).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Remove ${paper.title}`}
-                    onClick={() => void run(() => api(`/api/papers/${paper.id}`, { method: "DELETE" }))}
-                  >
-                    <Trash2 className="text-slate-400" aria-hidden />
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
+          {papers.map((paper) => (
+            <SavedPaper
+              key={paper.id}
+              paper={paper}
+              open={openId === paper.externalId}
+              onToggle={() => onOpen(openId === paper.externalId ? null : paper.externalId)}
+              onStance={(stance) =>
+                void run(() =>
+                  api(`/api/papers/${paper.id}`, { method: "PATCH", body: { stance } }),
+                )
+              }
+              onRemove={() => void run(() => api(`/api/papers/${paper.id}`, { method: "DELETE" }))}
+            />
+          ))}
         </ul>
       )}
-      {enough ? <Button onClick={() => goTo("question")}>Next: choose your question</Button> : null}
+      {done ? <Button onClick={() => goTo("question")}>Next: choose your question</Button> : null}
     </section>
+  );
+}
+
+function SavedPaper({
+  paper,
+  open,
+  onToggle,
+  onStance,
+  onRemove,
+}: {
+  paper: Paper;
+  open: boolean;
+  onToggle: () => void;
+  onStance: (stance: string) => void;
+  onRemove: () => void;
+}) {
+  const { project } = useWorkspace();
+  const link = paper.openAccessUrl ?? paper.url;
+  const discussed = isDiscussed(project.state, "paper", paper.externalId);
+  return (
+    <li className="space-y-3 px-4 py-4">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          {link ? (
+            <a
+              href={link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-pretty font-medium leading-snug hover:underline"
+            >
+              {paper.title}
+            </a>
+          ) : (
+            <p className="font-medium leading-snug">{paper.title}</p>
+          )}
+          <p className="text-sm text-slate-400">{byline(paper)}</p>
+        </div>
+        <Button variant="ghost" size="icon" aria-label={`Remove ${paper.title}`} onClick={onRemove}>
+          <Trash2 className="text-slate-400" aria-hidden />
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant={discussed || open ? "outline" : "default"} aria-expanded={open} onClick={onToggle}>
+          {discussed ? <Check className="text-emerald-300" aria-hidden /> : null}
+          {open ? "Hide discussion" : discussed ? "Discussed" : "Discuss with my coach"}
+        </Button>
+        <select
+          aria-label={`How does ${paper.title} relate to your idea?`}
+          value={paper.stance}
+          className="h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onChange={(event) => onStance(event.target.value)}
+        >
+          {Object.entries(STANCES).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {open ? (
+        <>
+          <details className="text-sm leading-relaxed text-slate-300" open={!discussed}>
+            <summary className="cursor-pointer text-sky-300">The paper&apos;s summary</summary>
+            <p className="mt-2 max-h-56 overflow-y-auto pr-2">
+              {paper.abstract ??
+                "This paper has no summary here. Open the paper and read its first page before you answer."}
+            </p>
+          </details>
+          <DiscussionThread
+            kind="paper"
+            targetId={paper.externalId}
+            finished="Discussion done. Your notes on this paper will be in your plan."
+          />
+        </>
+      ) : null}
+    </li>
   );
 }

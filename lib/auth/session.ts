@@ -5,7 +5,6 @@ import {
   readLocalUserId,
 } from "@/lib/auth/local-session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import type { Profile } from "@/lib/db/types";
 
 export type SessionUser = {
   id: string;
@@ -34,7 +33,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     if (error || !data.user) {
       return getGuestUser();
     }
-    const fallback: SessionUser = {
+    return {
       id: data.user.id,
       email: data.user.email ?? null,
       displayName:
@@ -42,27 +41,6 @@ export async function getSessionUser(): Promise<SessionUser | null> {
         data.user.email?.split("@")[0] ??
         null,
     };
-    // The auth session is the source of truth for "signed in". A profiles
-    // row is nice-to-have; if it cannot be read or written (e.g. the live
-    // schema is behind the migrations), keep the user signed in.
-    try {
-      const repo = await getRepo(fallback);
-      let profile: Profile | null = await repo.getProfile(data.user.id);
-      if (!profile) {
-        profile = await repo.upsertProfile(fallback);
-      }
-      return {
-        id: profile.id,
-        email: profile.email ?? fallback.email,
-        displayName: profile.displayName ?? fallback.displayName,
-      };
-    } catch (profileError) {
-      console.error(
-        "[auth] profiles read/write failed; using auth user.",
-        profileError instanceof Error ? profileError.message : profileError,
-      );
-      return fallback;
-    }
   }
 
   const userId = await readLocalUserId();
@@ -81,6 +59,24 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     email: local.email,
     displayName: local.displayName,
   };
+}
+
+/**
+ * Makes sure an account has its profiles row. Called when a session loads,
+ * not on every request. Failing is fine: the auth session decides who is
+ * signed in.
+ */
+export async function ensureProfile(user: SessionUser): Promise<void> {
+  if (user.guest) return;
+  try {
+    const repo = await getRepo(user);
+    if (!(await repo.getProfile(user.id))) await repo.upsertProfile(user);
+  } catch (error) {
+    console.error(
+      "[auth] could not read or write the profile:",
+      error instanceof Error ? error.message : error,
+    );
+  }
 }
 
 export async function requireUser(): Promise<SessionUser> {

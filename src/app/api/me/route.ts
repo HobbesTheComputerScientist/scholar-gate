@@ -2,7 +2,7 @@ import {
   clearLocalSessionCookie,
   guestsAllowed,
 } from "@/lib/auth/local-session";
-import { getGuestUser, getSessionUser } from "@/lib/auth/session";
+import { ensureProfile, getGuestUser, getSessionUser } from "@/lib/auth/session";
 import { localUsers } from "@/lib/db/local-store";
 import { moveLocalProjects } from "@/lib/db/move-projects";
 import {
@@ -19,6 +19,7 @@ export async function GET() {
     if (user) persistence = await getPersistence(user);
 
     if (user && !user.guest && persistence !== "local") {
+      await ensureProfile(user);
       const repo = await getRepo(user);
       // Signed in with guest work in this browser: bring it along.
       const guest = await getGuestUser();
@@ -40,6 +41,7 @@ export async function GET() {
           ? "local"
           : persistence,
       guestsAllowed: guestsAllowed(),
+      feedbackUrl: process.env.FEEDBACK_URL?.trim() || null,
     });
   } catch (error) {
     return Response.json(

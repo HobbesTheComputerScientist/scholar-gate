@@ -64,7 +64,7 @@ export function PlanStep() {
               <button
                 type="button"
                 className="text-sky-300 underline underline-offset-4"
-                onClick={() => goTo(item.startsWith("Save") ? "papers" : "question")}
+                onClick={() => goTo(/papers/.test(item) ? "papers" : "question")}
               >
                 Go there
               </button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, Lightbulb, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,9 +8,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { api, messageOf } from "@/lib/client/api";
 import type { OrientCheckQuestion } from "@/lib/db/types";
 import {
-  ANSWER_LENGTH_GUIDE,
+  CHOICE_QUESTIONS,
   MAX_ANSWER_CHARS,
   ORIENT_CHECK_PASS_SCORE,
+  QUIZ_LENGTH,
   isBlankAnswer,
 } from "@/lib/orient/check";
 import { isInterestSpecific } from "@/lib/phases/gates";
@@ -18,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { ErrorNote, StepIntro, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
 
-type Question = Omit<OrientCheckQuestion, "rubric" | "correctOption" | "explanation">;
+type Question = Omit<OrientCheckQuestion, "rubric" | "correctOption" | "explanation" | "hint">;
 type Quiz = {
   id: string;
   topic: string;
@@ -27,19 +28,22 @@ type Quiz = {
   score: number;
   passed: boolean;
 };
-type Result = { questionId: string; passed: boolean; reason: string; score: number };
+type Result = {
+  questionId: string;
+  passed: boolean;
+  reason: string;
+  score: number;
+  correctOption?: string;
+};
 type Answers = Record<string, string>;
 
 const draftKey = (quizId: string) => `quiz-draft-${quizId}`;
 
 function readDraft(quiz: Quiz): Answers {
-  const saved = Object.fromEntries(
-    quiz.studentAnswers.map((row) => [row.questionId, row.answer]),
-  );
   try {
-    return { ...saved, ...JSON.parse(localStorage.getItem(draftKey(quiz.id)) ?? "{}") };
+    return JSON.parse(localStorage.getItem(draftKey(quiz.id)) ?? "{}") as Answers;
   } catch {
-    return saved;
+    return {};
   }
 }
 
@@ -71,8 +75,14 @@ export function QuizStep() {
     try {
       const { checks } = await api<{ checks: Quiz[] }>(url);
       // Continue an unfinished quiz after a refresh, unless the topic changed.
+      // Graded quizzes stay graded: trying again means new questions.
       const open = checks[0];
-      if (open && !open.passed && open.topic === topic) {
+      if (
+        open &&
+        open.studentAnswers.length === 0 &&
+        open.questions.length >= QUIZ_LENGTH &&
+        open.topic === topic
+      ) {
         setQuiz(open);
         const draft = readDraft(open);
         setAnswers(draft);
@@ -132,10 +142,8 @@ export function QuizStep() {
       });
       setQuiz(body.check);
       setResults(body.perQuestion);
-      if (body.check.passed) {
-        writeDraft(quiz.id, null);
-        await reload();
-      }
+      writeDraft(quiz.id, null);
+      if (body.check.passed) await reload();
     } catch (submitError) {
       setError(messageOf(submitError));
     } finally {
@@ -146,7 +154,7 @@ export function QuizStep() {
   if (!isInterestSpecific(topic)) {
     return (
       <div className="space-y-5">
-        <StepIntro title="Quick quiz">The quiz is about your topic, so pick a specific one first.</StepIntro>
+        <StepIntro title="Quiz">The quiz is about your topic, so pick a specific one first.</StepIntro>
         <Button onClick={() => goTo("topic")}>Go to your topic</Button>
       </div>
     );
@@ -162,13 +170,6 @@ export function QuizStep() {
         results={results}
         busy={busy === "start"}
         error={error}
-        onFix={() => {
-          const first = quiz.questions.findIndex(
-            (q) => !results.find((row) => row.questionId === q.id)?.passed,
-          );
-          setIndex(Math.max(0, first));
-          setResults(null);
-        }}
         onNew={() => void start()}
       />
     );
@@ -179,14 +180,15 @@ export function QuizStep() {
     const noLesson = state.keyConcepts.length === 0;
     return (
       <div className="space-y-6">
-        <StepIntro title={alreadyPassed ? "You passed the quiz" : "Quick quiz"}>
+        <StepIntro title={alreadyPassed ? "You passed the quiz" : "Quiz"}>
           {alreadyPassed
             ? "Nice work. You can take another one for practice; it won't change your progress."
-            : "Five questions on what you just learned: three to pick from, and two to answer in your own words. It takes about five minutes."}
+            : `${QUIZ_LENGTH} questions on your lesson: ${CHOICE_QUESTIONS} to pick from and ${QUIZ_LENGTH - CHOICE_QUESTIONS} to answer in your own words. Plan on 10 to 15 minutes.`}
         </StepIntro>
         {alreadyPassed ? null : (
           <ul className="list-disc space-y-1.5 pl-5 text-slate-300">
-            <li>You need {ORIENT_CHECK_PASS_SCORE}% to move on, and you can retry as often as you like.</li>
+            <li>You need {ORIENT_CHECK_PASS_SCORE}% to move on. Your written answers are 40% of the score.</li>
+            <li>If you don&apos;t pass, you&apos;ll see what to review, then take a new quiz with new questions.</li>
             <li>There&apos;s no time limit, and your answers save as you go.</li>
             <li>You&apos;re graded on understanding. Spelling and length don&apos;t matter.</li>
           </ul>
@@ -207,7 +209,7 @@ export function QuizStep() {
           disabled={busy !== null}
           onClick={() => void start()}
         >
-          {busy ? <Working>Writing your questions</Working> : alreadyPassed ? "Practice again" : "Start the quiz"}
+          {busy ? <Working>Writing {QUIZ_LENGTH} new questions. About 15 seconds.</Working> : alreadyPassed ? "Practice again" : "Start the quiz"}
         </Button>
       </div>
     );
@@ -224,7 +226,7 @@ export function QuizStep() {
         <p className="text-sm text-slate-400" aria-live="polite">
           Question {index + 1} of {quiz.questions.length}
         </p>
-        <ol className="flex gap-2" aria-label="Questions">
+        <ol className="flex gap-1 sm:gap-1.5" aria-label="Questions">
           {quiz.questions.map((q, i) => (
             <li key={q.id} className="flex-1">
               <button
@@ -238,7 +240,7 @@ export function QuizStep() {
                   className={cn(
                     "block h-1.5 rounded-full",
                     isBlankAnswer(answers[q.id] ?? "") ? "bg-slate-700" : "bg-sky-400",
-                    i === index && "ring-2 ring-sky-300/50 ring-offset-2 ring-offset-background",
+                    i === index && "ring-2 ring-sky-300/70 ring-offset-1 ring-offset-background",
                   )}
                 />
               </button>
@@ -265,16 +267,20 @@ export function QuizStep() {
         ) : null}
         {last ? (
           <Button disabled={busy !== null || unanswered > 0} onClick={() => void submit()}>
-            {busy ? <Working>Checking your answers</Working> : "Check my answers"}
+            {busy ? <Working>Checking your answers</Working> : "Hand in my quiz"}
           </Button>
         ) : (
-          <Button disabled={isBlankAnswer(value)} onClick={() => setIndex(index + 1)}>
-            Next <ArrowRight aria-hidden />
+          <Button
+            variant={isBlankAnswer(value) ? "outline" : "default"}
+            onClick={() => setIndex(index + 1)}
+          >
+            {isBlankAnswer(value) ? "Skip for now" : "Next"} <ArrowRight aria-hidden />
           </Button>
         )}
-        {last && unanswered > 0 && !isBlankAnswer(value) ? (
+        {last && unanswered > 0 ? (
           <p className="text-sm text-slate-400">
-            {unanswered} {unanswered === 1 ? "question" : "questions"} above still need an answer.
+            {unanswered} {unanswered === 1 ? "question still needs" : "questions still need"} an answer.
+            Tap a gray bar to go to it.
           </p>
         ) : null}
       </div>
@@ -293,7 +299,6 @@ function QuestionForm({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
-  const [showHint, setShowHint] = useState(false);
   return (
     <div className="space-y-5">
       {question.type === "choice" && question.options ? (
@@ -336,27 +341,11 @@ function QuestionForm({
             value={value}
             disabled={disabled}
             maxLength={MAX_ANSWER_CHARS}
-            placeholder={`${ANSWER_LENGTH_GUIDE} in your own words is plenty.`}
+            placeholder="Two to four sentences in your own words is plenty."
             onChange={(event) => onChange(event.target.value)}
           />
         </div>
       )}
-      {question.hint ? (
-        showHint ? (
-          <p className="flex gap-2 text-sm leading-relaxed text-amber-100">
-            <Lightbulb className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {question.hint}
-          </p>
-        ) : (
-          <button
-            type="button"
-            className="text-sm text-sky-300 underline underline-offset-4 hover:text-sky-200"
-            onClick={() => setShowHint(true)}
-          >
-            Give me a hint
-          </button>
-        )
-      ) : null}
     </div>
   );
 }
@@ -367,7 +356,6 @@ function QuizResults({
   results,
   busy,
   error,
-  onFix,
   onNew,
 }: {
   quiz: Quiz;
@@ -375,25 +363,47 @@ function QuizResults({
   results: Result[];
   busy: boolean;
   error: string | null;
-  onFix: () => void;
   onNew: () => void;
 }) {
   const { project, steps, goTo } = useWorkspace();
   const unlocked = project.state.phase === "find_question";
   const todo = steps.find((step) => step.part === 1 && !step.done);
+  const right = results.filter((row) => row.passed).length;
+  // Misses first: that's what is worth reading.
+  const rows = quiz.questions
+    .map((question, index) => ({
+      question,
+      number: index + 1,
+      result: results.find((row) => row.questionId === question.id),
+    }))
+    .sort((a, b) => Number(a.result?.passed ?? false) - Number(b.result?.passed ?? false));
+  const review = [
+    ...new Set(rows.filter((row) => !row.result?.passed).flatMap((row) => row.question.concept ?? [])),
+  ];
   return (
     <div className="space-y-7">
-      <StepIntro title={quiz.passed ? `You passed with ${quiz.score}%` : `${quiz.score}%. Almost there.`}>
+      <StepIntro title={quiz.passed ? `You passed with ${quiz.score}%` : `${quiz.score}%. Not yet.`}>
         {quiz.passed
           ? unlocked
             ? "You know enough to start reading real research. Part 2 is open."
             : `Great work. To open Part 2, finish one more thing: ${todo?.title ?? "Part 1"}.`
-          : `You need ${ORIENT_CHECK_PASS_SCORE}%. Read the notes below, then fix the ones you missed. Your other answers are kept.`}
+          : `You got ${right} of ${quiz.questions.length} right and need ${ORIENT_CHECK_PASS_SCORE}%. Read why you missed these, then take a new quiz with new questions.`}
       </StepIntro>
 
+      {!quiz.passed && review.length > 0 ? (
+        <section className="space-y-2">
+          <h3 className="font-medium">Go over these ideas first</h3>
+          <ul className="list-disc space-y-1 pl-5 text-slate-300">
+            {review.map((title) => (
+              <li key={title}>{title}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <ol className="space-y-5">
-        {quiz.questions.map((question, index) => {
-          const result = results.find((row) => row.questionId === question.id);
+        {rows.map(({ question, number, result }) => {
+          const missedChoice = !result?.passed && result?.correctOption;
           return (
             <li key={question.id} className="flex gap-3">
               <span
@@ -410,9 +420,12 @@ function QuizResults({
               </span>
               <div className="min-w-0 space-y-1.5">
                 <p className="font-medium leading-snug">
-                  {index + 1}. {question.prompt}
+                  {number}. {question.prompt}
                 </p>
                 <p className="break-words text-sm text-slate-400">You said: {answers[question.id]}</p>
+                {missedChoice ? (
+                  <p className="text-sm text-emerald-200">Right answer: {result.correctOption}</p>
+                ) : null}
                 <p className="text-pretty text-sm leading-relaxed text-slate-200">{result?.reason}</p>
               </div>
             </li>
@@ -430,12 +443,9 @@ function QuizResults({
           </Button>
         ) : (
           <>
-            <Button onClick={onFix}>Fix my answers</Button>
-            <Button variant="outline" onClick={() => goTo("learn")}>
-              Review the lesson
-            </Button>
-            <Button variant="ghost" disabled={busy} onClick={onNew}>
-              {busy ? <Working>Writing</Working> : "Get new questions"}
+            <Button onClick={() => goTo("learn")}>Review the lesson</Button>
+            <Button variant="outline" disabled={busy} onClick={onNew}>
+              {busy ? <Working>Writing new questions. About 15 seconds.</Working> : "Take a new quiz"}
             </Button>
           </>
         )}

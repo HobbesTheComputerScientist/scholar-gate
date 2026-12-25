@@ -87,8 +87,49 @@ export type KeyConcept = {
   summary: string;
   example: string;
   misconception: string;
-  /** The student marked it "Got it". */
+  /** A guess to make before reading. */
+  predict: string;
+  /** Practice question. Its answer is sent to the browser; the quiz's never is. */
+  check: { question: string; options: string[]; answer: string; why: string } | null;
+  /** Something to work out or explain in writing. */
+  task: string;
+  resources: LearningLink[];
+  /** The student's work on this idea, and the coach's reply to it. */
+  guess: string;
+  response: string;
+  feedback: string;
   understood: boolean;
+};
+
+/** A real page outside the app, found by search (never written by a model). */
+export type LearningLink = {
+  kind: "video" | "article";
+  title: string;
+  source: string;
+  url: string;
+};
+
+export type DiscussionKind = "idea" | "paper";
+/** How much thinking an answer shows. */
+export const EFFORTS = ["none", "some", "solid"] as const;
+export type Effort = (typeof EFFORTS)[number];
+
+export type DiscussionTurn = {
+  lens: string;
+  question: string;
+  answer: string;
+  feedback: string;
+  effort: Effort;
+};
+
+/** A short back-and-forth about one question idea or one saved paper. */
+export type Discussion = {
+  kind: DiscussionKind;
+  /** The idea's id, or the paper's externalId (stable when projects move). */
+  targetId: string;
+  turns: DiscussionTurn[];
+  /** The question waiting for an answer; null when finished. */
+  next: { lens: string; question: string } | null;
 };
 
 export type ProjectState = {
@@ -104,6 +145,8 @@ export type ProjectState = {
   milestones: Milestones;
   /** The basics the coach teaches first; the quiz is based on these. */
   keyConcepts: KeyConcept[];
+  /** Written only by the discuss route. */
+  discussions: Discussion[];
   /** Takeaways in the student's own words (never written by the coach). */
   studentTakeaways: string[];
   identifiedGaps: string[];
@@ -161,7 +204,7 @@ export type OrientCheckQuestion = {
   prompt: string;
   /** What a passing answer must show; used by the grader, never sent to the client. */
   rubric: string;
-  /** Optional nudge shown to the student (never the answer). */
+  /** Older quizzes only. */
   hint?: string;
   /** "subject": tests the topic's subject matter; "project": tests their plan. */
   kind?: "subject" | "project";
@@ -171,8 +214,10 @@ export type OrientCheckQuestion = {
   options?: string[];
   /** Multiple choice only; hidden from the client. */
   correctOption?: string;
-  /** Why the answer is right; shown only after a correct answer. */
+  /** Why the answer is right; shown after grading. */
   explanation?: string;
+  /** Title of the lesson idea it tests, for "what to review". */
+  concept?: string;
 };
 
 export type OrientCheckAnswer = {
@@ -252,6 +297,7 @@ export function emptyProjectState(
     openQuestions: [],
     milestones: emptyMilestones(),
     keyConcepts: [],
+    discussions: [],
     studentTakeaways: [],
     identifiedGaps: [],
     conflictingEvidenceNotes: [],

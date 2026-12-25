@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { statedQuestion } from "@/lib/orient/stated-question";
 import { requireUser } from "@/lib/auth/session";
 import { handleApiError, jsonError } from "@/lib/api/http";
+import { guardAi } from "@/lib/api/limit";
 import { formatReadings } from "@/lib/ai/readings";
 import type { PaperHit } from "@/lib/papers/openalex";
 import { runCoach } from "@/lib/ai/run-coach";
@@ -12,7 +13,7 @@ import {
   validateToolOutput,
 } from "@/lib/db/schema";
 import { getRepo } from "@/lib/db/server";
-import type { ProjectState } from "@/lib/db/types";
+import type { LearningLink, ProjectState } from "@/lib/db/types";
 import { isInterestSpecific, withUnlockedPhase } from "@/lib/phases/gates";
 import { maybeWriteRollingSummary } from "@/lib/summaries/rolling";
 
@@ -28,9 +29,12 @@ function changedFields(
   );
 }
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     const user = await requireUser();
+    guardAi(user.id);
     const { projectId, message } = chatInputSchema.parse(await request.json());
     const repo = await getRepo(user);
     const project = await repo.getProject(user.id, projectId);
@@ -72,6 +76,7 @@ export async function POST(request: Request) {
         let offeredIdea = false;
         const readingQueries: string[] = [];
         const readingHits: PaperHit[] = [];
+        const readingLinks: LearningLink[] = [];
         try {
           for await (const event of runCoach({
             projectName: project.name,
@@ -89,6 +94,7 @@ export async function POST(request: Request) {
               send({ type: "notice", message: event.message });
             } else if (event.type === "readings") {
               readingQueries.push(...event.queries);
+              if (readingLinks.length === 0) readingLinks.push(...event.links);
               for (const hit of event.hits) {
                 if (!readingHits.some((row) => row.externalId === hit.externalId)) {
                   readingHits.push(hit);
@@ -161,7 +167,7 @@ export async function POST(request: Request) {
 
           if (readingQueries.length > 0) {
             const unique = [...new Set(readingQueries)];
-            const block = formatReadings(unique, readingHits.slice(0, 8));
+            const block = formatReadings(unique, readingHits.slice(0, 8), readingLinks);
             assistant += block;
             send({ type: "text", delta: block });
           }

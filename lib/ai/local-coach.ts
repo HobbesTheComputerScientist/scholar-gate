@@ -17,9 +17,9 @@ const TIPS: Record<StepId, string> = {
   ideas:
     "Try this frame: \"How does ___ affect ___ among ___?\" A strong idea has something you can measure or compare. What surprised you while learning about your topic?",
   quiz:
-    "Before the quiz, reread the lesson cards and explain each one in your own words. You can retry as often as you like. Which idea do you want to review?",
+    "Before the quiz, reread the lesson cards and explain each one in your own words. You can retry as often as you like, with new questions each time. Which idea do you want to review?",
   papers:
-    "Search with two or three key words, not a full sentence. Read the abstract first, then the figures, then the conclusion. What words describe what you're looking for?",
+    "You need five papers, and a short discussion of each. Search with two or three key words, not a full sentence. Read the abstract first, then the figures, then the conclusion. What words describe what you're looking for?",
   question:
     "Check your question four ways: is it clear, focused, doable with your time and tools, and not already answered by the papers you saved? Which one worries you most?",
   plan:

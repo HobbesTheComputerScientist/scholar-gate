@@ -1,5 +1,6 @@
 import { SAVE_LINK_PREFIX } from "@/lib/papers/save-link";
 import { searchOpenAlex, type PaperHit } from "@/lib/papers/openalex";
+import type { LearningLink } from "@/lib/db/types";
 
 /** Max readings shown under one coach reply. */
 const MAX_READINGS = 4;
@@ -32,11 +33,23 @@ function escapeMarkdown(text: string): string {
 }
 
 /** Markdown block appended to the coach's reply (and stored with it). */
-export function formatReadings(queries: string[], hits: PaperHit[]): string {
+export function formatReadings(
+  queries: string[],
+  hits: PaperHit[],
+  links: LearningLink[] = [],
+): string {
+  const easier = links.length
+    ? `\n\n**Start here: easier to read or watch**\n${links
+        .map(
+          (link) =>
+            `- ${link.kind === "video" ? "Watch" : "Read"}: [${escapeMarkdown(link.title)}](<${link.url}>) — ${escapeMarkdown(link.source)}`,
+        )
+        .join("\n")}`
+    : "";
   if (hits.length === 0) {
     return `\n\n---\nI looked for papers on ${queries
       .map((q) => `"${q}"`)
-      .join(", ")} but didn't find a good match. Try other words in **Find papers**.`;
+      .join(", ")} but didn't find a good match. Try other words in **Find papers**.${easier}`;
   }
   const lines = hits.map((hit) => {
     const authors =
@@ -48,5 +61,5 @@ export function formatReadings(queries: string[], hits: PaperHit[]): string {
       .join(" · ");
     return `- ${link ? `[${title}](<${link}>)` : title} — ${meta} [Save](${SAVE_LINK_PREFIX}${hit.externalId})`;
   });
-  return `\n\n---\n**Real papers to read**\n${lines.join("\n")}`;
+  return `\n\n---${easier}\n\n**Real papers to read**\n${lines.join("\n")}`;
 }

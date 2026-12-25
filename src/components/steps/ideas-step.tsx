@@ -5,7 +5,9 @@ import { FormEvent, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { isDiscussed } from "@/lib/discussions";
 import { AutoField } from "@/src/components/auto-field";
+import { DiscussionThread } from "@/src/components/discussion";
 import { Chip, FieldLabel, StepIntro } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
 
@@ -22,6 +24,8 @@ export function IdeasStep() {
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const hasBlanks = draft.includes("___");
+  const done = ideas.filter((idea) => isDiscussed(project.state, "idea", idea.id));
+  const [openId, setOpenId] = useState<string | null>(null);
 
   function pickFrame(frame: string) {
     setDraft(frame);
@@ -47,8 +51,8 @@ export function IdeasStep() {
   return (
     <div className="space-y-9">
       <StepIntro title="What do you wonder?">
-        Write at least two questions you&apos;d love to know the answer to. They can be rough. You&apos;ll
-        pick one and sharpen it later.
+        Write at least two questions you&apos;d love to know the answer to. Rough is fine. Then pick
+        your favorite and think it through with your coach.
       </StepIntro>
 
       <form className="space-y-3" onSubmit={add}>
@@ -99,12 +103,17 @@ export function IdeasStep() {
           <h3 className="font-medium">
             Your questions{" "}
             <span className="font-normal text-slate-400">
-              {ideas.length >= 2 ? "Nice, that's enough to move on" : "1 of 2"}
+              {ideas.length < 2
+                ? "1 of 2"
+                : done.length === 0
+                  ? "Now think one through"
+                  : `${done.length} thought through`}
             </span>
           </h3>
           <ul className="space-y-3">
             {ideas.map((idea, index) => (
-              <li key={idea.id} className="flex items-start gap-2">
+              <li key={idea.id} className="space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-3 sm:p-4">
+                <div className="flex items-start gap-2">
                 <div className="flex-1">
                   <AutoField
                     value={idea.text}
@@ -130,6 +139,26 @@ export function IdeasStep() {
                 >
                   <Trash2 className="text-slate-400" aria-hidden />
                 </Button>
+                </div>
+                <Button
+                  size="sm"
+                  variant={done.length === 0 && openId !== idea.id ? "default" : "outline"}
+                  aria-expanded={openId === idea.id}
+                  onClick={() => setOpenId(openId === idea.id ? null : idea.id)}
+                >
+                  {openId === idea.id
+                    ? "Hide"
+                    : done.includes(idea)
+                      ? "See how I thought it through"
+                      : "Think it through with my coach"}
+                </Button>
+                {openId === idea.id ? (
+                  <DiscussionThread
+                    kind="idea"
+                    targetId={idea.id}
+                    finished="You've predicted, doubted, and planned a test. Would you word your question differently now? Edit it above."
+                  />
+                ) : null}
               </li>
             ))}
           </ul>

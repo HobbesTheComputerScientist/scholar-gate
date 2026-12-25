@@ -82,6 +82,19 @@ export async function getPersistence(
     if (result.mode === "supabase" || Date.now() - result.checkedAt < RECHECK_MS) {
       return result.mode;
     }
+    if (result.mode === "documents") {
+      // Good enough to use now; nobody waits for the re-check.
+      globalForSchema.__researchCoachMode = Promise.resolve({
+        ...result,
+        checkedAt: Date.now(),
+      });
+      void detectMode().then((fresh) => {
+        if (fresh.mode !== "local") {
+          globalForSchema.__researchCoachMode = Promise.resolve(fresh);
+        }
+      });
+      return result.mode;
+    }
   }
   const next = detectMode();
   globalForSchema.__researchCoachMode = next;
@@ -101,6 +114,8 @@ export async function getRepo(
   const client = mode === "local" ? null : await createSupabaseServerClient();
   if (!client) return createDocRepo(localBackend);
   if (mode === "supabase") return createSupabaseRepo(client);
+  // Serverless disks don't last: better to show an error than lose a project.
+  if (process.env.VERCEL) return createDocRepo(createSupabaseDocBackend(client));
   return createDocRepo(
     withOverflow(createSupabaseDocBackend(client), localBackend, (error) => {
       globalForSchema.__researchCoachWriteFailedAt = Date.now();

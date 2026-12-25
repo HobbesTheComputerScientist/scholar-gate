@@ -29,7 +29,7 @@ export const coachTools: FunctionDeclaration[] = [
   {
     name: "recommend_readings",
     description:
-      "Find REAL papers for the student to learn from. Give 1-3 short scholarly search queries (e.g. 'transformer attention survey', 'coral bleaching recovery review'). The app searches OpenAlex and lists the real results, with save buttons, under your reply. Use it when the student asks what to read or would clearly benefit from a source. Never write paper titles yourself.",
+      "Find REAL things for the student to read and watch. Give 1-3 short scholarly search queries (e.g. 'transformer attention survey', 'coral bleaching recovery review'). The app lists real papers with save buttons, plus one easy article and one video, under your reply. Use it when the student asks what to read or watch, or would clearly benefit from a source. Never write paper titles yourself.",
     parametersJsonSchema: {
       type: "object",
       additionalProperties: false,

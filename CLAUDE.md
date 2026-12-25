@@ -25,6 +25,8 @@ shadcn/ui, Supabase (auth + Postgres + RLS), Groq (primary) and Google Gemini
   accepts. Exception: `update_profile` fields are applied directly, except
   that a topic which is already specific is only replaced with their OK.
 - `lib/prompt/assemble.ts` stays a pure function with tests.
+- Papers step needs 5 saved and 5 discussed (`PAPERS_NEEDED`) before a question
+  can be chosen; the server enforces it (`canChooseQuestion`).
 - All tables use RLS scoped to `auth.uid()`.
 - Validate API input and tool output with zod.
 - Change project state only through `repo.mutateProjectState(edit)`; `edit`
@@ -43,21 +45,28 @@ src/app/api/
   papers/search  papers/explain  OpenAlex search / plain-English abstract
   patches/[id]                   accept or reject a coach suggestion
   projects  projects/[id]        list + create / read, edit, delete
-  projects/[id]/lesson           write the five-idea lesson
+  projects/[id]/lesson           write the lesson (optional new level)
+  projects/[id]/lesson/respond   feedback on a lesson answer
+  projects/[id]/discuss          one answer about an idea or a paper
+  projects/[id]/search-plan      improve the student's search words
   projects/[id]/orient-check     the quiz: list / start / submit
   projects/[id]/question-review  feedback on a question (not saved)
   projects/[id]/question         save question + gap + reason
+src/app/privacy/page.tsx         plain-words privacy and AI page
 src/components/
   workspace-shell.tsx            layout, data loading, step nav, chat state
   workspace-context.tsx          what steps can use (save, goTo, ask, ...)
   steps/*.tsx                    one component per step
+  discussion.tsx                 guided discussion, used for ideas and papers
   coach-panel.tsx  suggestions.tsx  markdown.tsx  auto-field.tsx  ui-bits.tsx
 components/ui/                   shadcn button, dialog, input, textarea
 lib/client/                      browser fetch helper + SSE reader
 lib/db/                          types, zod schemas, repo interface, storage
 lib/auth/  lib/supabase/         sessions, guest cookie, Supabase clients
 lib/phases/gates.ts  steps.ts    Part 1 exit criteria / the seven steps
-lib/orient/                      quiz: ai-check.ts, check.ts (offline fallback)
+lib/orient/                      quiz: ai-check.ts (write, grade), check.ts (score)
+lib/discussions.ts  learning-links.ts  see "Lessons and discussions"
+lib/api/limit.ts                 AI requests per person
 lib/orient/stated-question.ts    spots "I wonder if…" ideas in chat
 lib/prompt/assemble.ts           the coach's master prompt
 lib/ai/run-coach.ts  tools.ts    tool loop and tool declarations
@@ -97,7 +106,7 @@ Tables: `profiles`, `projects` (`state jsonb`), `papers`, `orient_checks`,
 `experienceLevel`, `constraints`, `keyConcepts` (the lesson),
 `candidateQuestions`, `chosenQuestion`, `noveltyClaim` (the gap),
 `openQuestions`, `milestones`, `studentTakeaways`, `identifiedGaps`,
-`conflictingEvidenceNotes`. New fields get defaults when older rows load.
+`conflictingEvidenceNotes`, `discussions`. New fields get defaults when older rows load.
 
 `phase` and the `orient_check` milestone are server-owned. Every edit goes
 through `withUnlockedPhase`, which opens Part 2 once the Part 1 criteria pass.
@@ -125,10 +134,24 @@ Simple rewrites pass `light: true` to use the smaller model.
 
 ## Quiz (`lib/orient/ai-check.ts`)
 
-Three multiple choice (exact grading) + one explanation + one question about
-the student's own idea (model-graded against a hidden rubric). Pass mark 70;
-written answers under 40 count as 0. `forClient` strips rubrics, correct
-options, and explanations: keep it that way.
+15 questions: 12 multiple choice (exact grading, 60%), 2 written and 1 about
+the student's own idea (model-graded against a hidden rubric, 40%). Pass mark
+70; written answers under 40 count as 0. Every attempt is a new quiz:
+`isRepeat` rejects reworded questions, and a graded quiz returns 409 if
+submitted again. `forClient` strips rubrics, correct options, and
+explanations: keep it that way. No offline fallback.
+
+## Lessons and discussions
+
+- `LEVELS` (`lib/ai/levels.ts`) turns `experienceLevel` into how lessons,
+  quizzes, and the coach pitch things.
+- `KeyConcept` holds each idea's guess, practice question, task, and links.
+  Links come only from `lib/learning-links.ts` (YouTube, Frontiers for Young
+  Minds or review papers via OpenAlex, Wikipedia), never from the model.
+- `lib/discussions.ts` is the pure state machine for idea and paper
+  discussions (`state.discussions`, papers keyed by `externalId`);
+  `lib/ai/discuss.ts` judges answers and words the next question.
+- Every AI route calls `guardAi(user.id)` (`lib/api/limit.ts`).
 
 ## Paper search
 
@@ -141,4 +164,4 @@ rows load.
 
 Template: `.env.example`. Real values go in git-ignored `.env.local`. Modes are
 switched by which keys are present. Restart the dev server after edits.
-`RESEARCH_COACH_DATA_DIR` moves the local store (used by tests).
+Hosting steps: `docs/HOSTING.md`. `RESEARCH_COACH_DATA_DIR` moves the local store (used by tests).

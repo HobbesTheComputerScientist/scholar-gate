@@ -2,28 +2,28 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/session";
 import { handleApiError, jsonError } from "@/lib/api/http";
+import { guardAi } from "@/lib/api/limit";
 import { orientCheckSubmitSchema } from "@/lib/db/schema";
 import { getRepo } from "@/lib/db/server";
-import {
-  generateOrientCheckQuestions,
-  gradeOrientCheckWithAI,
-} from "@/lib/orient/ai-check";
+import { generateQuiz, gradeQuiz } from "@/lib/orient/ai-check";
 import type { OrientCheck } from "@/lib/db/types";
 import { isInterestSpecific, withUnlockedPhase } from "@/lib/phases/gates";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** Answers and rubrics never go to the browser. */
+export const maxDuration = 60;
+
+/** Answers and rubrics never go to the browser before grading. */
 function forClient(check: OrientCheck) {
   return {
     ...check,
     questions: check.questions.map((question) => ({
       id: question.id,
       prompt: question.prompt,
-      hint: question.hint,
       kind: question.kind,
       type: question.type ?? "short",
       options: question.options,
+      concept: question.concept,
     })),
   };
 }
@@ -67,11 +67,9 @@ export async function POST(request: Request, context: Ctx) {
           400,
         );
       }
-      const recent = await repo.listRecentMessages(user.id, id, 12);
-      const { questions, source } = await generateOrientCheckQuestions(
-        project.state,
-        recent,
-      );
+      guardAi(user.id);
+      const previous = await repo.listOrientChecks(user.id, id);
+      const questions = await generateQuiz(project.state, previous);
       const check = await repo.insertOrientCheck({
         userId: user.id,
         projectId: id,
@@ -82,7 +80,7 @@ export async function POST(request: Request, context: Ctx) {
         passed: false,
       });
       return Response.json(
-        { check: forClient(check), source },
+        { check: forClient(check) },
         { status: 201 },
       );
     }
@@ -91,12 +89,13 @@ export async function POST(request: Request, context: Ctx) {
     if (!existing || existing.projectId !== id) {
       return jsonError("Quiz not found.", 404);
     }
-    // A failed attempt can be revised and resubmitted; a passed one is final.
-    if (existing.passed) {
-      return jsonError("You already passed this quiz.", 400);
+    // Results show the right answers, so every quiz counts once.
+    if (existing.studentAnswers.length > 0) {
+      return jsonError("This quiz was already graded. Start a new one.", 409);
     }
 
-    const grade = await gradeOrientCheckWithAI(
+    guardAi(user.id);
+    const grade = await gradeQuiz(
       existing.questions,
       input.answers,
       project.state,
@@ -119,7 +118,6 @@ export async function POST(request: Request, context: Ctx) {
     return Response.json({
       check: forClient(check),
       perQuestion: grade.perQuestion,
-      gradedBy: grade.gradedBy,
       project: updatedProject,
     });
   } catch (error) {

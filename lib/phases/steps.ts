@@ -1,5 +1,6 @@
 import type { Paper, ProjectState } from "@/lib/db/types";
 import {
+  canChooseQuestion,
   evaluateFindQuestionGates,
   evaluateOrientGates,
   type GateCheck,
@@ -23,7 +24,7 @@ export type Step = {
   /** What to do here, in one line. */
   goal: string;
   done: boolean;
-  /** Part 2 steps stay locked until Part 1 is finished. */
+  /** Part 2 waits for Part 1; the question waits for the papers. */
   locked: boolean;
   /** What is still missing (empty when done). */
   missing: string[];
@@ -31,10 +32,10 @@ export type Step = {
 
 const COPY: Record<StepId, { title: string; goal: string }> = {
   topic: { title: "Your topic", goal: "Say what you're curious about" },
-  learn: { title: "Learn the basics", goal: "Understand the key ideas" },
-  ideas: { title: "Question ideas", goal: "Write two things you wonder" },
-  quiz: { title: "Quick quiz", goal: "Show what you've learned" },
-  papers: { title: "Find papers", goal: "Save three real studies" },
+  learn: { title: "Learn the basics", goal: "Work through five key ideas" },
+  ideas: { title: "Question ideas", goal: "Write two, think one through" },
+  quiz: { title: "Quiz", goal: "15 questions on your lesson" },
+  papers: { title: "Find papers", goal: "Read and discuss five" },
   question: { title: "Your question", goal: "Pick one and defend it" },
   plan: { title: "Your plan", goal: "Download and share it" },
 };
@@ -59,17 +60,19 @@ export function getSteps(
 
   const missing: Record<StepId, string[]> = {
     topic: pick(part1, "interest", "background", "constraints"),
-    learn: learned ? [] : ["Go through each key idea"],
-    ideas: pick(part1, "candidates"),
+    learn: learned ? [] : ["Answer the question in each idea"],
+    // Never reopen Part 1 for projects that already moved past it.
+    ideas: unlocked ? [] : pick(part1, "candidates", "thinking"),
     quiz: pick(part1, "orient_check"),
-    papers: pick(part2, "papers"),
+    papers: pick(part2, "papers", "discussed"),
     question: pick(part2, "question", "novelty", "decision"),
     plan: part2.filter((c) => !c.passed).map((c) => c.label),
   };
 
+  const canChoose = canChooseQuestion(state, papers, decisionCount);
   return STEP_IDS.map((id, index) => {
     const part = index < 4 ? 1 : 2;
-    const locked = part === 2 && !unlocked;
+    const locked = part === 2 && (!unlocked || (id !== "papers" && !canChoose));
     return {
       id,
       part,

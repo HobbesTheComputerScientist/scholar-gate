@@ -14,10 +14,10 @@ import { Chip } from "@/src/components/ui-bits";
 
 const STARTERS: Record<StepId, string[]> = {
   topic: ["Help me pick a topic", "What makes a good research topic?"],
-  learn: ["Explain that more simply", "Give me a real-life example", "Quiz me on this", "What should I read?"],
-  ideas: ["Help me brainstorm", "What makes a question researchable?", "Is my idea too big?"],
+  learn: ["Explain that more simply", "Give me a real-life example", "Challenge me on this", "Find me a video or article"],
+  ideas: ["Help me brainstorm", "Poke holes in my idea", "What makes a question researchable?", "Is my idea too big?"],
   quiz: ["Review the lesson with me", "Ask me a practice question"],
-  papers: ["What words should I search for?", "How do I read a research paper?", "Suggest some papers"],
+  papers: ["What am I missing?", "Do my papers disagree?", "Suggest some papers", "How do I read a research paper?"],
   question: ["What is a research gap?", "Do my papers already answer this?", "Is this doable for me?"],
   plan: ["What should I do next?", "What could go wrong with my idea?"],
 };
@@ -138,7 +138,6 @@ export function CoachPanel({
           ) : null}
         </div>
       ) : null}
-
 
       <div className="shrink-0 space-y-3 border-t border-slate-800 p-3">
         <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&>button]:shrink-0">

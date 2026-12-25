@@ -31,6 +31,8 @@ type Me = {
   } | null;
   persistence: "supabase" | "documents" | "local";
   guestsAllowed: boolean;
+  /** Where beta testers send feedback, when the host set one up. */
+  feedbackUrl?: string | null;
 };
 
 type Item = { project: Project; steps: Step[] };
@@ -45,11 +47,11 @@ const EXAMPLES = [
 const HOW_IT_WORKS = [
   {
     title: "Get to know your topic",
-    body: "Short lessons in plain English, a coach you can ask anything, and a quick quiz.",
+    body: "An interactive lesson at your level, with videos and articles, then a quiz to prove you've got it.",
   },
   {
     title: "Read real studies",
-    body: "Search millions of papers and get any summary explained simply.",
+    body: "Search millions of papers with your coach, and talk through five of them together.",
   },
   {
     title: "Leave with a plan",
@@ -320,6 +322,23 @@ export default function HomePage() {
           </p>
         </section>
       </main>
+
+      <footer className="mx-auto flex max-w-5xl flex-wrap gap-x-6 gap-y-2 border-t border-slate-800 px-4 py-6 text-sm text-slate-400 sm:px-6">
+        <span>Beta. The AI can make mistakes, so check what matters.</span>
+        <Link href="/privacy" className="underline underline-offset-4 hover:text-slate-200">
+          Privacy and AI
+        </Link>
+        {me?.feedbackUrl ? (
+          <a
+            href={me.feedbackUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sky-300 underline underline-offset-4 hover:text-sky-200"
+          >
+            Give feedback
+          </a>
+        ) : null}
+      </footer>
 
       <AuthModal
         open={auth.open}

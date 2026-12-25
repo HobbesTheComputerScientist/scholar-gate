@@ -8,7 +8,14 @@ import {
 } from "@/lib/phases/gates";
 import { currentStep, getSteps } from "@/lib/phases/steps";
 import { applyStudentEdit, applySuggestion } from "@/lib/patches/apply";
-import { emptyProjectState, type Paper } from "@/lib/db/types";
+import { emptyProjectState, type Discussion, type Paper } from "@/lib/db/types";
+
+const finished = (kind: Discussion["kind"], targetId: string): Discussion => ({
+  kind,
+  targetId,
+  turns: [],
+  next: null,
+});
 
 describe("phase gates", () => {
   it("rejects generic interests", () => {
@@ -35,6 +42,7 @@ describe("phase gates", () => {
         { id: "1", text: "Does sparsification preserve fidelity?", notes: "" },
         { id: "2", text: "Can we bound explanation stability?", notes: "" },
       ],
+      discussions: [finished("idea", "2")],
     };
     // Everything filled in but the comprehension check not yet passed.
     expect(canEnterFindQuestion(ready)).toBe(false);
@@ -53,6 +61,7 @@ describe("phase gates", () => {
     const quizFirst = {
       ...emptyProjectState(),
       interest: "sleep and memory in teens",
+      discussions: [finished("idea", "1")],
       background: "I took biology.",
       milestones: {
         ...emptyProjectState().milestones,
@@ -103,14 +112,14 @@ describe("phase gates", () => {
     ).toThrow();
   });
 
-  it("requires papers and a decision for phase 2", () => {
+  it("requires five discussed papers before a question can be chosen", () => {
     const state = {
       ...emptyProjectState(),
       phase: "find_question" as const,
       chosenQuestion: "How does X affect Y in setting Z for undergrads?",
       noveltyClaim: "Prior work studies X but not under noisy labels.",
     };
-    const papers = Array.from({ length: 3 }, (_, index) => ({
+    const papers = Array.from({ length: 5 }, (_, index) => ({
       id: `p${index}`,
       userId: "u",
       projectId: "pr",
@@ -128,6 +137,20 @@ describe("phase gates", () => {
       openAccessUrl: null,
       createdAt: new Date().toISOString(),
     })) satisfies Paper[];
+
+    const open = (s: typeof state, p: Paper[], decisions = 0) =>
+      getSteps(s, p, decisions).find((step) => step.id === "question")?.locked === false;
+    const discussed = {
+      ...state,
+      chosenQuestion: null,
+      discussions: papers.map((paper) => finished("paper", paper.externalId)),
+    } as unknown as typeof state;
+    expect(open({ ...discussed, discussions: discussed.discussions.slice(1) }, papers)).toBe(false);
+    expect(open(discussed, papers.slice(1))).toBe(false);
+    expect(open(discussed, papers)).toBe(true);
+    // Projects finished before this rule existed are not locked out.
+    expect(open(state, [], 1)).toBe(true);
+    Object.assign(state, { discussions: discussed.discussions });
 
     expect(
       evaluateFindQuestionGates(state, papers, 0).find((c) => c.id === "decision")

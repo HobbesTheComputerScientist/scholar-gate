@@ -1,4 +1,5 @@
 import type { Paper, ProjectState } from "@/lib/db/types";
+import { discussedPapers, isDiscussed } from "@/lib/discussions";
 
 export type GateCheck = {
   id: string;
@@ -46,6 +47,11 @@ export function evaluateOrientGates(state: ProjectState): GateCheck[] {
           .length >= 2,
     },
     {
+      id: "thinking",
+      label: "Think one idea through with your coach",
+      passed: state.candidateQuestions.some((q) => isDiscussed(state, "idea", q.id)),
+    },
+    {
       id: "orient_check",
       label: "Pass the quiz",
       // Set only by the server after a passing quiz.
@@ -54,7 +60,7 @@ export function evaluateOrientGates(state: ProjectState): GateCheck[] {
   ];
 }
 
-export const PAPERS_NEEDED = 3;
+export const PAPERS_NEEDED = 5;
 
 export function evaluateFindQuestionGates(
   state: ProjectState,
@@ -66,6 +72,11 @@ export function evaluateFindQuestionGates(
       id: "papers",
       label: `Save ${PAPERS_NEEDED} papers`,
       passed: papers.length >= PAPERS_NEEDED,
+    },
+    {
+      id: "discussed",
+      label: `Discuss ${PAPERS_NEEDED} papers with your coach`,
+      passed: discussedPapers(state, papers).length >= PAPERS_NEEDED,
     },
     {
       id: "question",
@@ -83,6 +94,21 @@ export function evaluateFindQuestionGates(
       passed: decisionCount >= 1,
     },
   ];
+}
+
+/**
+ * The question step opens after the reading is done. Projects that chose a
+ * question before this rule existed keep their access.
+ */
+export function canChooseQuestion(
+  state: ProjectState,
+  papers: Paper[],
+  decisionCount: number,
+): boolean {
+  const checks = evaluateFindQuestionGates(state, papers, decisionCount);
+  const passed = (...ids: string[]) =>
+    checks.every((check) => check.passed || !ids.includes(check.id));
+  return passed("papers", "discussed") || passed("question", "novelty", "decision");
 }
 
 export function canEnterFindQuestion(state: ProjectState): boolean {

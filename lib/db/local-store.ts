@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { DocBackend, ProjectDoc } from "@/lib/db/doc-repo";
-import type { Profile } from "@/lib/db/types";
+import { projectStateSchema } from "@/lib/db/schema";
+import { emptyProjectState, type Profile } from "@/lib/db/types";
 
 /**
  * On-disk store for guests, local accounts, and offline work. One JSON file
@@ -39,6 +40,12 @@ function storeFile(): string {
   );
 }
 
+/** Projects saved by an older version get defaults for newer fields. */
+function upgrade(state: ProjectDoc["project"]["state"]) {
+  const parsed = projectStateSchema.safeParse(state);
+  return parsed.success ? parsed.data : { ...emptyProjectState(), ...state };
+}
+
 function readFile(file: string): StoreFile {
   const empty: StoreFile = { version: 1, users: {}, profiles: {}, docs: {} };
   let raw: string;
@@ -48,7 +55,9 @@ function readFile(file: string): StoreFile {
     return empty;
   }
   try {
-    return { ...empty, ...(JSON.parse(raw) as Partial<StoreFile>), version: 1 };
+    const data: StoreFile = { ...empty, ...(JSON.parse(raw) as Partial<StoreFile>), version: 1 };
+    for (const doc of Object.values(data.docs)) doc.project.state = upgrade(doc.project.state);
+    return data;
   } catch {
     // Never overwrite data we could not read; keep it for recovery.
     const backup = `${file}.unreadable-${Date.now()}`;

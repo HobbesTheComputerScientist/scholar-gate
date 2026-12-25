@@ -251,6 +251,8 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
     steps,
     save,
     reload,
+    setProject: (next) =>
+      setData((current) => (current ? { ...current, project: next } : current)),
     goTo,
     ask: (message) => {
       setView("coach");
@@ -284,7 +286,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
           <main
             ref={main}
             className={cn(
-              "min-h-0 overflow-y-auto lg:block print:block print:overflow-visible",
+              "relative min-h-0 overflow-y-auto lg:block print:block print:overflow-visible",
               view === "coach" && "hidden",
             )}
           >
@@ -483,13 +485,23 @@ function NextStep({
 }
 
 function LockedStep({ steps, onSelect }: { steps: Step[]; onSelect: (step: StepId) => void }) {
-  const todo = steps.filter((step) => step.part === 1 && !step.done && step.id !== "learn");
+  const papers = steps.find((step) => step.id === "papers")!;
+  const todo = papers.locked
+    ? steps.filter((step) => step.part === 1 && !step.done && step.id !== "learn")
+    : [papers];
   return (
     <div className="space-y-6">
-      <StepIntro title="Finish Part 1 first">
-        Knowing the basics makes real research papers much easier to read. You have{" "}
-        {todo.length === 1 ? "one thing" : `${todo.length} things`} left:
-      </StepIntro>
+      {papers.locked ? (
+        <StepIntro title="Finish Part 1 first">
+          Knowing the basics makes real research papers much easier to read. You have{" "}
+          {todo.length === 1 ? "one thing" : `${todo.length} things`} left:
+        </StepIntro>
+      ) : (
+        <StepIntro title="Finish your reading first">
+          A strong question grows out of what other people found, and what they missed. Still to do:{" "}
+          {papers.missing.map((item) => item.charAt(0).toLowerCase() + item.slice(1)).join(", and ")}.
+        </StepIntro>
+      )}
       <ul className="space-y-2">
         {todo.map((step) => (
           <li key={step.id}>

@@ -2,6 +2,7 @@ import { requireUser } from "@/lib/auth/session";
 import { handleApiError, jsonError } from "@/lib/api/http";
 import { lockQuestionSchema } from "@/lib/db/schema";
 import { getRepo } from "@/lib/db/server";
+import { PAPERS_NEEDED, canChooseQuestion } from "@/lib/phases/gates";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -17,13 +18,19 @@ export async function POST(request: Request, context: Ctx) {
     if (project.state.phase !== "find_question") {
       return jsonError("Finish Part 1 first.", 400);
     }
+    const [papers, earlier] = await Promise.all([
+      repo.listPapers(user.id, id),
+      repo.listDecisions(user.id, id),
+    ]);
+    if (!canChooseQuestion(project.state, papers, earlier.length)) {
+      return jsonError(`Save and discuss ${PAPERS_NEEDED} papers first.`, 400);
+    }
     const updated = await repo.mutateProjectState(user.id, id, (state) => ({
       ...state,
       chosenQuestion: input.question,
       noveltyClaim: input.gap,
     }));
-    const decisions = await repo.listDecisions(user.id, id);
-    const last = decisions.at(-1);
+    const last = earlier.at(-1);
     const summary = `Chose the question: ${input.question}`;
     if (last?.summary !== summary || last.rationale !== input.why) {
       await repo.insertDecision({

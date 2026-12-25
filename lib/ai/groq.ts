@@ -263,10 +263,25 @@ async function* readStream(response: Response): AsyncGenerator<GroqStreamEvent> 
   yield { type: "done", toolCalls: calls.filter(Boolean), content };
 }
 
+/**
+ * GPT-OSS can be held to a schema while it writes, so it never returns broken
+ * JSON. Strict mode wants closed objects and doesn't know list lengths.
+ */
+export function strictSchema(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(strictSchema);
+  if (!schema || typeof schema !== "object") return schema;
+  const entries = Object.entries(schema).filter(([key]) => key !== "minItems" && key !== "maxItems");
+  const next = Object.fromEntries(
+    entries.map(([key, value]) => [key, strictSchema(value)]),
+  );
+  return next.type === "object" ? { ...next, additionalProperties: false } : next;
+}
+
 /** One non-streamed JSON completion (lessons, quiz, paper explanations). */
 export async function groqJson(params: {
   system: string;
   user: string;
+  schema: Record<string, unknown>;
   maxTokens?: number;
   /** Short, simple rewrites: start with the smaller model. */
   light?: boolean;
@@ -279,6 +294,7 @@ export async function groqJson(params: {
       : chain;
   };
   return firstThatWorks(models, async (model) => {
+    const strict = model.startsWith("openai/gpt-oss");
     const response = await open(
       model,
       {
@@ -286,10 +302,17 @@ export async function groqJson(params: {
           { role: "system", content: params.system },
           { role: "user", content: params.user },
         ],
-        response_format: { type: "json_object" },
+        response_format: strict
+          ? {
+              type: "json_schema",
+              json_schema: { name: "reply", strict: true, schema: strictSchema(params.schema) },
+            }
+          : { type: "json_object" },
         max_completion_tokens: params.maxTokens ?? 3000,
+        // Hidden thinking counts as output; these prompts need little of it.
+        ...(strict ? { reasoning_effort: "low" } : {}),
       },
-      AbortSignal.timeout(20_000),
+      AbortSignal.timeout(30_000),
     );
     const body = (await response.json()) as {
       choices?: { message?: { content?: string } }[];

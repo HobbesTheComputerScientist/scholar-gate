@@ -39,10 +39,6 @@ export async function PATCH(request: Request, context: Ctx) {
     const user = await requireUser();
     const { id } = await context.params;
     const repo = await getRepo(user);
-    const project = await repo.getProject(user.id, id);
-    if (!project) {
-      return jsonError("Project not found.", 404);
-    }
     const edit: unknown = await request.json();
     const updated = await repo.mutateProjectState(user.id, id, (state) =>
       applyStudentEdit(state, edit),

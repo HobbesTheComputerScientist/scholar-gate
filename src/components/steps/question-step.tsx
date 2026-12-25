@@ -19,7 +19,7 @@ const VERDICTS: Record<QuestionReview["tests"][number]["verdict"], string> = {
 const GAP_FRAME = "The papers I found show ___, but they don't tell us ___.";
 
 export function QuestionStep() {
-  const { project, papers, decisions, reload, goTo, ask, coachBusy } = useWorkspace();
+  const { project, decisions, reload, goTo, ask, coachBusy } = useWorkspace();
   const { state } = project;
   const [question, setQuestion] = useState(state.chosenQuestion ?? "");
   const [gap, setGap] = useState(state.noveltyClaim ?? "");
@@ -186,9 +186,6 @@ export function QuestionStep() {
           {busy === "save" ? <Working>Saving</Working> : "This is my question"}
         </Button>
         {need ? <p className="text-sm text-slate-400">{need}</p> : null}
-        {papers.length < 3 && !need ? (
-          <p className="text-sm text-slate-400">You can save this now and add more papers after.</p>
-        ) : null}
       </div>
     </div>
   );

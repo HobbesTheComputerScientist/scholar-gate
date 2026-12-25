@@ -20,6 +20,13 @@ export async function api<T>(
     error?: string;
   };
   if (!response.ok) {
+    // Our routes always answer errors in JSON. A 404 page means the dev server
+    // has lost track of the route, which only a restart fixes.
+    if (response.status === 404 && !body.error) {
+      throw new Error(
+        "This part of the app isn't loading. Your work is saved. Restart the app, then refresh this page.",
+      );
+    }
     throw new Error(body.error ?? "Something went wrong. Please try again.");
   }
   return body;

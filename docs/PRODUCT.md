@@ -20,27 +20,48 @@ and no research experience. They need a tutor and a coach, not a ghostwriter.
 | Step | Done when |
 | --- | --- |
 | Your topic | specific topic, something about what they know, one limit |
-| Learn the basics | every lesson idea marked "Got it" (optional for unlocking) |
-| Question ideas | two questions |
-| Quick quiz | 70% |
-| Find papers | three saved papers |
+| Learn the basics | a real answer to every idea's task (optional for unlocking) |
+| Question ideas | two questions, one thought through with the coach |
+| Quiz | 70% |
+| Find papers | five saved papers, five discussed |
 | Your question | question, gap, and reason saved |
 | Your plan | all of the above |
 
 Part 2 opens by itself once Part 1's required steps are done, in any order.
+Choosing a question stays locked until the papers step is done.
+
+## The lesson
+
+Five ideas written for the topic and the student's level (Starter, Standard,
+Challenge, Expert). For each: guess first, read, try a practice question,
+write a short answer, get feedback. Real video and article links open outside
+the app. Changing the level writes a new lesson. An idea is done when the
+written answer shows effort; ideas can be skipped.
+
+## Discussions
+
+Short guided exchanges, one question at a time. A real attempt moves on, a
+partial one gets one follow-up, and an empty one never moves on.
+
+- **One question idea:** predict the answer, find another explanation, say what
+  would prove you wrong.
+- **Five papers:** what it says, how convincing it is, what it means for your
+  question. The coach checks answers against the abstract only.
 
 ## The quiz
 
-Five questions based on the lesson the student took: three multiple choice,
-one explanation in their own words, one about their own question idea.
+Fifteen questions: twelve multiple choice, two written, and one about the
+student's own idea.
 
-- Multiple choice is graded exactly. Written answers are graded by the model
-  against a hidden rubric, on understanding only. Length, spelling, and
-  grammar never count.
+- Each quiz is graded once. Trying again always means new questions; ones that
+  mostly repeat earlier wording are thrown out.
+- Multiple choice is graded exactly and is 60% of the score. Written answers
+  are 40%, graded by the model against a hidden rubric, on understanding only.
+  Length, spelling, and grammar never count.
 - An answer showing no understanding earns 0, so lucky picks cannot pass.
-- A miss shows a hint, never the answer. Unlimited retries; other answers are
-  kept; unfinished quizzes resume.
-- Answers and rubrics never reach the browser.
+- After grading, students see the right answers, why, and which lesson ideas
+  to review. Before grading, answers and rubrics never reach the browser.
+- Without an AI provider there is no quiz, only "try again in a minute".
 
 ## What the coach may change
 

@@ -10,7 +10,7 @@ import type {
 } from "@/lib/db/types";
 import type { Step, StepId } from "@/lib/phases/steps";
 
-export type StateEdit = Partial<Omit<ProjectState, "phase" | "milestones" | "keyConcepts">> & {
+export type StateEdit = Partial<Omit<ProjectState, "phase" | "milestones" | "keyConcepts" | "discussions">> & {
   understoodConcepts?: string[];
 };
 
@@ -22,6 +22,8 @@ export type Workspace = {
   /** Saves right away and updates the page; failures show at the top. */
   save: (edit: StateEdit) => Promise<void>;
   reload: () => Promise<void>;
+  /** Shows a project the server just returned, without another request. */
+  setProject: (project: Project) => void;
   goTo: (step: StepId) => void;
   /** Sends a message to the coach and brings the chat into view. */
   ask: (message: string) => void;

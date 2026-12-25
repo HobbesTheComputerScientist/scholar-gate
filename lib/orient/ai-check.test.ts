@@ -1,32 +1,45 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { emptyProjectState, type OrientCheckQuestion } from "@/lib/db/types";
+import { emptyProjectState, type OrientCheck, type OrientCheckQuestion } from "@/lib/db/types";
 
 const jsonCompletion = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/ai/json", () => ({ jsonCompletion }));
+vi.mock("@/lib/ai/json", () => ({
+  jsonCompletion,
+  orBusy: (_label: string, run: () => Promise<unknown>) => run(),
+}));
 
-import {
-  generateOrientCheckQuestions,
-  gradeOrientCheckWithAI,
-} from "@/lib/orient/ai-check";
+import { generateQuiz, gradeQuiz, isRepeat } from "@/lib/orient/ai-check";
+import { QUIZ_LENGTH, isBlankAnswer } from "@/lib/orient/check";
 
-const state = { ...emptyProjectState(), interest: "sleep and memory in teens" };
+const state = {
+  ...emptyProjectState(),
+  interest: "sleep and memory in teens",
+  candidateQuestions: [
+    { id: "a", text: "Do naps help recall?", notes: "" },
+    { id: "b", text: "Does screen time cut sleep?", notes: "" },
+  ],
+};
+
 const questions: OrientCheckQuestion[] = [
-  ...[1, 2, 3].map((n) => ({
-    id: `choice-${n}`,
+  ...Array.from({ length: 12 }, (_, n) => ({
+    id: `choice-${n + 1}`,
     prompt: `Pick ${n}?`,
     rubric: "right",
     type: "choice" as const,
     options: ["right", "wrong", "other", "nope"],
     correctOption: "right",
     explanation: "Because.",
-    hint: "Think.",
   })),
-  { id: "written", prompt: "Explain it?", rubric: "r", type: "short" },
-  { id: "candidate", prompt: "Measure what?", rubric: "r", type: "short" },
+  { id: "written-1", prompt: "Explain it?", rubric: "r", type: "short" },
+  { id: "written-2", prompt: "Reason?", rubric: "r", type: "short" },
+  { id: "project", prompt: "Measure what?", rubric: "r", type: "short" },
 ];
-const answers = (values: string[]) =>
-  questions.map((q, i) => ({ questionId: q.id, answer: values[i] ?? "" }));
+/** `right` correct picks, then the three written answers. */
+const answers = (right: number, written: string[]) =>
+  questions.map((q, i) => ({
+    questionId: q.id,
+    answer: i < 12 ? (i < right ? "right" : "wrong") : (written[i - 12] ?? ""),
+  }));
 
 const gradeAll = (score: number) =>
   jsonCompletion.mockImplementation(async ({ user }: { user: string }) => ({
@@ -37,92 +50,99 @@ const gradeAll = (score: number) =>
     })),
   }));
 
+beforeEach(() => {
+  jsonCompletion.mockReset();
+});
+
 describe("quiz grading", () => {
-  beforeEach(() => {
-    jsonCompletion.mockReset();
-  });
-
-  it("grades every question, however short the answer", async () => {
+  it("passes solid work with a few misses, however short the answers", async () => {
     gradeAll(90);
-    const grade = await gradeOrientCheckWithAI(
-      questions,
-      answers(["right", "right", "right", "Replay.", "Compare scores."]),
-      state,
-    );
-    expect(grade.perQuestion.map((row) => row.score)).toEqual([100, 100, 100, 90, 90]);
+    const grade = await gradeQuiz(questions, answers(9, ["Replay.", "It fades.", "Scores."]), state);
+    expect(grade.score).toBe(81);
     expect(grade.passed).toBe(true);
   });
 
-  it("allows one wrong pick, and does not reveal the right one", async () => {
-    gradeAll(85);
-    const grade = await gradeOrientCheckWithAI(
-      questions,
-      answers(["wrong", "right", "right", "a", "b"]),
-      state,
-    );
-    expect(grade.perQuestion[0].score).toBe(0);
-    expect(grade.perQuestion[0].reason).not.toContain("right");
-    expect(grade.passed).toBe(true);
+  it("explains a miss, since the quiz is never reused", async () => {
+    gradeAll(90);
+    const grade = await gradeQuiz(questions, answers(11, ["a", "b", "c"]), state);
+    expect(grade.perQuestion[11]).toMatchObject({
+      passed: false,
+      correctOption: "right",
+      reason: "Because.",
+    });
   });
 
-  it("gives no points for nonsense, so lucky picks alone cannot pass", async () => {
+  it("does not let perfect picks carry nonsense or blank writing", async () => {
     gradeAll(30);
-    const grade = await gradeOrientCheckWithAI(
-      questions,
-      answers(["right", "right", "right", "asdf", "idk"]),
-      state,
-    );
-    expect(grade.score).toBe(60);
-    expect(grade.passed).toBe(false);
+    expect((await gradeQuiz(questions, answers(12, ["asdf", "idk", "x"]), state)).score).toBe(60);
+    const blank = await gradeQuiz(questions, answers(12, [" ... "]), state);
+    expect(blank.passed).toBe(false);
   });
 
-  it("fails blank answers", async () => {
-    gradeAll(100);
-    const grade = await gradeOrientCheckWithAI(questions, answers(["right", " ... "]), state);
-    expect(grade.perQuestion.map((row) => row.score)).toEqual([100, 0, 0, 0, 0]);
-    expect(grade.passed).toBe(false);
-  });
-
-  it("still grades when the AI is down", async () => {
+  it("records nothing when the AI is down or skips an answer", async () => {
     jsonCompletion.mockRejectedValue(new Error("busy"));
-    const long =
-      "Because brains replay new facts during deep sleep, which makes them stick for much longer.";
-    const grade = await gradeOrientCheckWithAI(
-      questions,
-      answers(["right", "right", "right", long, long]),
-      state,
-    );
-    expect(grade.gradedBy).toBe("heuristic");
-    expect(grade.passed).toBe(true);
+    await expect(gradeQuiz(questions, answers(12, ["a", "b", "c"]), state)).rejects.toThrow();
+    jsonCompletion.mockResolvedValue({
+      results: [{ questionId: "written-1", score: 90, feedback: "Good." }],
+    });
+    await expect(gradeQuiz(questions, answers(12, ["a", "b", "c"]), state)).rejects.toThrow();
+  });
+
+  it("spots blank answers in any alphabet", () => {
+    expect(isBlankAnswer(" ?! ")).toBe(true);
+    expect(isBlankAnswer("睡眠")).toBe(false);
   });
 });
 
+const made = (count: number, word = "first") => ({
+  choice: Array.from({ length: count }, (_, n) => ({
+    idea: 1,
+    prompt: `${word}alpha${n} ${word}beta${n} ${word}gamma${n}?`,
+    correct: "a",
+    wrong: ["b", "c", "d"],
+    why: "e",
+  })),
+  written: [
+    { idea: 1, prompt: `Explain ${word}delta ${word}epsilon`, rubric: "Says it." },
+    { idea: 2, prompt: `Judge ${word}zeta ${word}eta`, rubric: "Says why." },
+  ],
+});
+
 describe("quiz questions", () => {
-  beforeEach(() => {
-    jsonCompletion.mockReset();
+  it("builds 15 questions, dropping an unusable one", async () => {
+    const raw = made(13);
+    raw.choice[0].wrong = ["a", "b", "c"];
+    jsonCompletion.mockResolvedValue(raw);
+    const quiz = await generateQuiz(state, []);
+    expect(quiz).toHaveLength(QUIZ_LENGTH);
+    expect(QUIZ_LENGTH).toBeGreaterThanOrEqual(15);
+    expect(quiz.filter((q) => q.type === "choice")).toHaveLength(12);
+    expect(new Set(quiz.map((q) => q.id)).size).toBe(QUIZ_LENGTH);
   });
 
-  it("builds three choices, one written, and one project question", async () => {
-    jsonCompletion.mockResolvedValue({
-      choice: [1, 2, 3].map((n) => ({
-        prompt: `What happens in case ${n}?`,
-        correct: "a",
-        wrong: ["b", "c", "d"],
-        explanation: "e",
-        hint: "h",
-      })),
-      written: { prompt: "Explain the key idea.", rubric: "Says the key idea.", hint: "h" },
-    });
-    const { questions: built, source } = await generateOrientCheckQuestions(state, []);
-    expect(source).toBe("ai");
-    expect(built.map((q) => q.type)).toEqual(["choice", "choice", "choice", "short", "short"]);
-    expect([...built[0].options!].sort()).toEqual(["a", "b", "c", "d"]);
+  it("asks for different questions on the next attempt", async () => {
+    jsonCompletion.mockResolvedValueOnce(made(13));
+    const first = await generateQuiz(state, []);
+    // A model that only repeats itself is asked again.
+    jsonCompletion.mockResolvedValueOnce(made(13)).mockResolvedValueOnce(made(13, "second"));
+    const second = await generateQuiz(state, [{ questions: first } as OrientCheck]);
+    expect(jsonCompletion.mock.calls[1][0].user).toContain(first[0].prompt);
+    expect(second.some((q) => first.some((old) => old.prompt === q.prompt))).toBe(false);
+    expect(second.at(-1)?.prompt).not.toBe(first.at(-1)?.prompt);
   });
 
-  it("falls back to built-in questions on unusable output", async () => {
-    jsonCompletion.mockResolvedValue({ choice: [] });
-    const { questions: built, source } = await generateOrientCheckQuestions(state, []);
-    expect(source).toBe("template");
-    expect(built).toHaveLength(4);
+  it("spots a reworded question", () => {
+    const old = "Explain in your own words how turbulence can change the vertical distribution of microplastics in a river.";
+    expect(
+      isRepeat("Explain how river turbulence after rain can change the vertical distribution of microplastics.", [old]),
+    ).toBe(true);
+    expect(isRepeat("Why would a finer net give a higher count of microplastics?", [old])).toBe(false);
+  });
+
+  it("tries again when too few questions are usable, then gives up", async () => {
+    jsonCompletion.mockResolvedValueOnce(made(5)).mockResolvedValueOnce(made(12));
+    expect(await generateQuiz(state, [])).toHaveLength(QUIZ_LENGTH);
+    jsonCompletion.mockResolvedValue(made(5));
+    await expect(generateQuiz(state, [])).rejects.toThrow();
   });
 });

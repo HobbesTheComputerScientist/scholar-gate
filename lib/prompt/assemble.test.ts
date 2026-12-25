@@ -97,8 +97,8 @@ describe("assemblePrompt", () => {
       userMessage: "What next?",
     });
 
-    expect(system).toContain("[x] Quick quiz");
-    expect(system).toContain("[ ] Find papers  <- current (still needs: Save 3 papers)");
+    expect(system).toContain("[x] Quiz");
+    expect(system).toContain("[ ] Find papers  <- current (still needs: Save 5 papers; Discuss 5 papers with your coach)");
     expect(system).toContain("Attention replaces recurrence");
     expect(system).toContain("No study of low-resource grading rubrics.");
     expect(system).toContain("Paper A and B disagree");

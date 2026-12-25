@@ -1,12 +1,19 @@
-import { createHmac, randomUUID, scryptSync, timingSafeEqual } from "crypto";
+import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 
 import { localUsers, type LocalUser } from "@/lib/db/local-store";
 
 const COOKIE = "rc_local_session";
 
+/** Without a configured secret, production sessions end when the server restarts. */
+const globalForSecret = globalThis as typeof globalThis & {
+  __researchCoachSecret?: string;
+};
+
 function secret() {
-  return process.env.LOCAL_AUTH_SECRET || "dev-only-not-for-production";
+  if (process.env.LOCAL_AUTH_SECRET) return process.env.LOCAL_AUTH_SECRET;
+  if (process.env.NODE_ENV !== "production") return "dev-only-not-for-production";
+  return (globalForSecret.__researchCoachSecret ??= randomBytes(32).toString("hex"));
 }
 
 function hashPassword(password: string, salt: string) {
@@ -105,6 +112,7 @@ export async function setLocalSessionCookie(userId: string) {
   const cookieStore = await cookies();
   cookieStore.set(COOKIE, serializeLocalSession(userId), {
     httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     maxAge: 60 * 60 * 24 * 30,

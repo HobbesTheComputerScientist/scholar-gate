@@ -14,10 +14,12 @@ export async function GET(request: Request) {
         : undefined,
       mode: url.searchParams.get("mode") ?? undefined,
     });
-    const results = await searchOpenAlex(input.query, {
+    const hits = await searchOpenAlex(input.query, {
       mode: input.mode,
       limit: input.limit ?? 8,
     });
+    // A paper with a summary can be understood and discussed, so it goes first.
+    const results = [...hits.filter((hit) => hit.abstract), ...hits.filter((hit) => !hit.abstract)];
     return Response.json({ results, mode: input.mode });
   } catch (error) {
     return handleApiError(error);

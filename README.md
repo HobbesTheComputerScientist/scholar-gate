@@ -8,10 +8,10 @@ teaches and gives feedback; it never writes the paper.
 
 | Part 1: Get to know your topic | Part 2: Find your question |
 | --- | --- |
-| **Your topic**: say what you're curious about, get help narrowing it | **Find papers**: search OpenAlex, get any abstract explained simply, save three |
-| **Learn the basics**: a five-idea lesson written for your topic | **Your question**: test it, name the gap, say why you picked it |
-| **Question ideas**: write two, with fill-in-the-blank starters | **Your plan**: print, copy, or download it with real references |
-| **Quick quiz**: 3 multiple choice + 2 short answers, unlimited retries | |
+| **Your topic**: say what you're curious about, get help narrowing it | **Find papers**: search OpenAlex, plan the search with the coach, save five, and discuss each one |
+| **Learn the basics**: five ideas at your level: guess, read, practice, get feedback, plus videos and articles | **Your question**: test it, name the gap, say why you picked it |
+| **Question ideas**: write two, then think one through with the coach | **Your plan**: print, copy, or download it with real references |
+| **Quiz**: 15 questions (12 multiple choice, 3 written), a new quiz on every try | |
 
 A coach sits beside every step. It knows the whole project because every
 reply is built from saved project data, not from chat history.
@@ -24,7 +24,7 @@ cp .env.example .env.local   # then fill in the keys you have
 npm run dev                  # http://localhost:3000
 ```
 
-Every key is optional:
+You can start without keys, but lessons and the quiz need an AI key:
 
 | Set | You get |
 | --- | --- |
@@ -34,7 +34,8 @@ Every key is optional:
 
 Groq's free tier limits each model per minute and per day. The app spreads
 work over three models and waits out short limits, but heavy use can still
-get "The AI is busy".
+get "The AI is busy". One student going through every step uses about 50
+requests; see `docs/HOSTING.md`.
 
 ## Where projects are saved
 
@@ -62,5 +63,6 @@ npm run build   # production build
 
 ## Docs
 
+- `docs/HOSTING.md`: put it online, step by step
 - `docs/PRODUCT.md`: product spec
 - `CLAUDE.md`: architecture and conventions for contributors and AI agents

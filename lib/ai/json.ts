@@ -19,13 +19,16 @@ export async function jsonCompletion(params: {
   user: string;
   schema: Record<string, unknown>;
   light?: boolean;
+  /** Room for the answer. Counts against the per-minute limit, so keep it tight. */
+  maxTokens?: number;
 }): Promise<unknown> {
   if (getGroqApiKey()) {
     try {
       return await groqJson({
         system: `${params.system}\n\nRespond with a JSON object matching this JSON Schema:\n${JSON.stringify(params.schema)}`,
         user: params.user,
-        maxTokens: params.light ? 1800 : 3000,
+        schema: params.schema,
+        maxTokens: params.maxTokens ?? (params.light ? 1800 : 3000),
         light: params.light,
       });
     } catch (error) {
@@ -40,7 +43,7 @@ export async function jsonCompletion(params: {
       systemInstruction: params.system,
       responseMimeType: "application/json",
       responseJsonSchema: params.schema,
-      maxOutputTokens: 4096,
+      maxOutputTokens: Math.max(4096, (params.maxTokens ?? 0) * 2),
     },
   });
   const text = (response.text ?? "")

@@ -23,13 +23,14 @@ import {
 } from "@/lib/ai/groq";
 import { localCoach } from "@/lib/ai/local-coach";
 import { findReadings } from "@/lib/ai/readings";
+import { linksForLesson } from "@/lib/learning-links";
 import { coachTools } from "@/lib/ai/tools";
 import {
   recommendReadingsPayloadSchema,
   updateProfilePayloadSchema,
   validateToolOutput,
 } from "@/lib/db/schema";
-import type { PatchTool } from "@/lib/db/types";
+import type { ExperienceLevel, LearningLink, PatchTool } from "@/lib/db/types";
 import type { PaperHit } from "@/lib/papers/openalex";
 import type { AssembleInput } from "@/lib/prompt/assemble";
 import { assemblePrompt } from "@/lib/prompt/assemble";
@@ -40,7 +41,7 @@ export type CoachEvent =
   /** Profile fields applied directly (no review step). */
   | { type: "profile"; payload: Record<string, unknown> }
   /** Real OpenAlex papers found for the coach's search queries. */
-  | { type: "readings"; queries: string[]; hits: PaperHit[] }
+  | { type: "readings"; queries: string[]; hits: PaperHit[]; links: LearningLink[] }
   | { type: "notice"; message: string };
 
 /** Teaching replies are long; leave room for thinking plus a full answer. */
@@ -65,7 +66,11 @@ type ToolOutcome = { events: CoachEvent[]; response: Record<string, unknown> };
  * Runs one tool call server-side. Returns the events for the chat stream and
  * the functionResponse sent back to the model so it can keep writing.
  */
-async function handleToolCall(name: string, args: unknown): Promise<ToolOutcome> {
+async function handleToolCall(
+  name: string,
+  args: unknown,
+  level: ExperienceLevel,
+): Promise<ToolOutcome> {
   try {
     if (name === "update_profile") {
       const payload = updateProfilePayloadSchema.parse(args ?? {});
@@ -76,11 +81,14 @@ async function handleToolCall(name: string, args: unknown): Promise<ToolOutcome>
     }
     if (name === "recommend_readings") {
       const { queries } = recommendReadingsPayloadSchema.parse(args ?? {});
-      const hits = await findReadings(queries);
+      const [hits, [links]] = await Promise.all([
+        findReadings(queries),
+        linksForLesson(queries.slice(0, 1), level),
+      ]);
       return {
-        events: [{ type: "readings", queries, hits }],
+        events: [{ type: "readings", queries, hits, links }],
         response: {
-          note: "The app lists these real papers, with Save buttons, under your reply. Now write at most 120 words: name the ONE to start with and why it fits their project, using only its abstract excerpt, then one question or next step. No list, no table, no search tips, no reading guide. Never state a finding that is not in an excerpt below.",
+          note: "The app lists these real papers with Save buttons, plus an easier article and a video, under your reply. Now write at most 120 words: name the ONE to start with and why it fits their project, using only its abstract excerpt, then one question or next step. No list, no table, no search tips, no reading guide. Never state a finding that is not in an excerpt below.",
           papers: hits.map((hit) => ({
             title: hit.title,
             authors: hit.authors.slice(0, 3),
@@ -125,7 +133,11 @@ async function* localFallback(input: AssembleInput): AsyncGenerator<CoachEvent> 
   const result = localCoach(input);
   yield { type: "text", delta: result.text };
   for (const patch of result.patches) {
-    const outcome = await handleToolCall(patch.tool, patch.payload);
+    const outcome = await handleToolCall(
+      patch.tool,
+      patch.payload,
+      input.state.experienceLevel,
+    );
     yield* outcome.events;
   }
 }
@@ -152,6 +164,7 @@ function parseArgs(raw: string): unknown {
 /** Groq tool loop (OpenAI-style messages). Fast primary provider. */
 async function* runGroqCoach(
   assembled: { system: string; user: string },
+  level: ExperienceLevel,
 ): AsyncGenerator<CoachEvent> {
   const tools = toGroqTools(coachTools);
   const messages: GroqMessage[] = [
@@ -206,7 +219,7 @@ async function* runGroqCoach(
       const outcome =
         args === null
           ? { events: [], response: { error: "Arguments were not valid JSON." } }
-          : await handleToolCall(call.name, args);
+          : await handleToolCall(call.name, args, level);
       yield* outcome.events;
       messages.push({
         role: "tool",
@@ -225,7 +238,7 @@ export async function* runCoach(
   if (getGroqApiKey()) {
     let wroteText = false;
     try {
-      for await (const event of runGroqCoach(assembled)) {
+      for await (const event of runGroqCoach(assembled, input.state.experienceLevel)) {
         if (event.type === "text") wroteText = true;
         yield event;
       }
@@ -325,7 +338,11 @@ export async function* runCoach(
 
     const responses: Part[] = [];
     for (const call of calls) {
-      const outcome = await handleToolCall(call.name!, call.args);
+      const outcome = await handleToolCall(
+        call.name!,
+        call.args,
+        input.state.experienceLevel,
+      );
       yield* outcome.events;
       responses.push({
         functionResponse: {
