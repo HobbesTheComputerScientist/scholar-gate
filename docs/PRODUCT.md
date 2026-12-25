@@ -1,94 +1,76 @@
-# Research Coach — MVP product spec
-
-Research Coach guides undergrads through **starting** a research
-paper. The AI never loses project context: **Postgres project state is
-the source of truth**. Every model call is assembled from that state.
-Do not treat chat history as memory.
+# Research Coach: product spec
 
 ## Who it is for
 
-Undergraduates who have a broad interest (or none) and need a coach to
-reach a defensible research question — not a ghostwriter.
+High school and early college students with something they are curious about
+and no research experience. They need a tutor and a coach, not a ghostwriter.
 
-## MVP scope
+## Principles
 
-**In:** Phase 1 (Orient) and Phase 2 (Find your question).
+1. **One clear next step.** Every screen says what to do and why.
+2. **Plain words.** No internal terms (phase, patch, Brain, novelty claim) in
+   the interface or in coach replies.
+3. **Their words.** The coach never writes the question, gap, or plan.
+4. **Real sources.** Only papers from OpenAlex. Findings are stated only when
+   the abstract says them.
+5. **Nothing gets lost.** Everything saves itself, including quiz drafts.
 
-**Out:** experiments, methods, paper drafting, outreach, submission.
+## Steps (`lib/phases/steps.ts`)
 
-The model coaches and critiques. It must not write the paper.
-
-## Information architecture
-
-| Table | Role |
+| Step | Done when |
 | --- | --- |
-| `profiles` | 1:1 with `auth.users` |
-| `projects` | Name + `state` jsonb (Project Brain) |
-| `papers` | User-saved papers (searched via OpenAlex; `semantic_scholar` / `arxiv` sources kept for older rows) |
-| `decisions` | Explicit choices the student accepted |
-| `messages` | Chat log (display + rolling summaries, not prompt memory) |
-| `summaries` | Rolling condensation every 20 messages |
-| `proposed_patches` | Tool outputs waiting for accept/reject |
+| Your topic | specific topic, something about what they know, one limit |
+| Learn the basics | a real answer to every idea's task (optional for unlocking) |
+| Question ideas | two questions, one thought through with the coach |
+| Quiz | 70% |
+| Find papers | five saved papers, five discussed |
+| Your question | question, gap, and reason saved |
+| Your plan | all of the above |
 
-All tables use RLS: `auth.uid() = user_id`.
+Part 2 opens by itself once Part 1's required steps are done, in any order.
+Choosing a question stays locked until the papers step is done.
 
-## Project Brain (`projects.state`)
+## The lesson
 
-```ts
-{
-  phase: "orient" | "find_question",
-  interest: string,
-  background: string,
-  experienceLevel: "brand_new" | "some_familiarity" | "intermediate" | "advanced",
-  constraints: string[],
-  candidateQuestions: { id: string, text: string, notes: string }[],
-  chosenQuestion: string | null,
-  noveltyClaim: string | null,
-  openQuestions: string[],
-}
-```
+Five ideas written for the topic and the student's level (Starter, Standard,
+Challenge, Expert). For each: guess first, read, try a practice question,
+write a short answer, get feedback. Real video and article links open outside
+the app. Changing the level writes a new lesson. An idea is done when the
+written answer shows effort; ideas can be skipped.
 
-The student can edit these fields directly. The model may only **propose**
-patches (`update_state`, `add_paper`, `log_decision`). Nothing is written
-to Brain / papers / decisions until the student accepts.
+## Discussions
 
-Citations in chat may only refer to rows in `papers` for that project.
-Invented references are a product bug.
+Short guided exchanges, one question at a time. A real attempt moves on, a
+partial one gets one follow-up, and an empty one never moves on.
 
-## Phase 1 — Orient (exit criteria)
+- **One question idea:** predict the answer, find another explanation, say what
+  would prove you wrong.
+- **Five papers:** what it says, how convincing it is, what it means for your
+  question. The coach checks answers against the abstract only.
 
-All must be true before unlocking Phase 2:
+## The quiz
 
-1. `interest` is specific (not empty, not a one-word field like "AI").
-2. `background` describes what the student already knows.
-3. At least one `constraints` entry (time, compute, data, advisor).
-4. At least two `candidateQuestions`.
+Fifteen questions: twelve multiple choice, two written, and one about the
+student's own idea.
 
-## Phase 2 — Find your question (exit criteria)
+- Each quiz is graded once. Trying again always means new questions; ones that
+  mostly repeat earlier wording are thrown out.
+- Multiple choice is graded exactly and is 60% of the score. Written answers
+  are 40%, graded by the model against a hidden rubric, on understanding only.
+  Length, spelling, and grammar never count.
+- An answer showing no understanding earns 0, so lucky picks cannot pass.
+- After grading, students see the right answers, why, and which lesson ideas
+  to review. Before grading, answers and rubrics never reach the browser.
+- Without an AI provider there is no quiz, only "try again in a minute".
 
-All must be true to mark Phase 2 complete (still MVP — no Phase 3 UI):
+## What the coach may change
 
-1. `chosenQuestion` is a concrete, answerable question.
-2. `noveltyClaim` states a gap relative to saved papers.
-3. At least three papers saved on the project.
-4. At least one accepted decision logging why this question was chosen.
+- **Directly:** what they know, experience, limits, and a topic that is still
+  vague (`update_profile`), with a note in the chat.
+- **As a suggestion with a Save button:** everything else, including
+  replacing a specific topic. Accepting only adds to lists.
+- **Never:** unlocking Part 2 or passing the quiz.
 
-## Prompt assembly
+## Out of scope
 
-`lib/prompt/assemble.ts` is a **pure function**. Inputs: project state,
-papers, decisions, latest summary, recent messages (from DB), user turn.
-It must instruct the model to coach, cite only listed papers, and emit
-tools as proposals — never as fait accompli.
-
-## Rolling summary
-
-After every **20** messages on a project, persist a `summaries` row and
-feed the latest summary into the next assembled prompt.
-
-## UI
-
-Three panels on a project:
-
-1. Phase stepper (Orient → Find your question) with gates.
-2. Chat (streaming).
-3. Editable Project Brain + pending patches + paper search.
+Running experiments, methods, writing the paper, outreach, submission.

@@ -1,7 +1,6 @@
 import { runRollingSummary } from "@/lib/ai/run-coach";
 import type { DbRepo } from "@/lib/db/repo";
 import type { Project } from "@/lib/db/types";
-import { assemblePrompt } from "@/lib/prompt/assemble";
 
 export const SUMMARY_EVERY = 20;
 
@@ -34,12 +33,11 @@ export async function maybeWriteRollingSummary(
     latestSummary: latest?.content ?? null,
     recentMessages: recent,
     userMessage:
-      "Write a concise rolling summary of progress (facts only from Brain, papers, and decisions). No new citations.",
+      "Summarize my progress so far.",
   };
 
-  const assembled = assemblePrompt(assembledInput);
   // A busy model must not break the chat turn; fall back to the plain recap.
-  const geminiSummary = await runRollingSummary(assembledInput).catch(
+  const modelSummary = await runRollingSummary(assembledInput).catch(
     () => null,
   );
 
@@ -52,7 +50,6 @@ export async function maybeWriteRollingSummary(
     latest ? `Previous summary: ${latest.content}` : "",
     "Recent thread:",
     recent.map((m) => `${m.role}: ${m.content.slice(0, 280)}`).join("\n"),
-    `(Prompt fingerprint: ${assembled.system.length} system chars)`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -60,7 +57,7 @@ export async function maybeWriteRollingSummary(
   await repo.insertSummary({
     userId,
     projectId: project.id,
-    content: geminiSummary ?? fallback,
+    content: modelSummary ?? fallback,
     messageCountAt: messageCount,
   });
 }

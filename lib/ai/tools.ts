@@ -4,7 +4,7 @@ export const coachTools: FunctionDeclaration[] = [
   {
     name: "update_profile",
     description:
-      "Fill in the student's profile directly from what they told you (applied immediately, no review). Use whenever the student reveals their topic of interest, background (courses, skills, experience), experience level, or practical constraints (time, compute, data, advisor). For constraints, send the FULL updated list, keeping earlier items.",
+      "Fill in the student's profile directly from what they told you (applied immediately, no review). Use whenever the student reveals their topic of interest, background (courses, skills, experience), experience level, or practical constraints (time, compute, data, advisor). Send ONLY fields the student's newest message changes; never resend what is already saved, and never reword it. For constraints, send the FULL updated list, keeping earlier items.",
     parametersJsonSchema: {
       type: "object",
       additionalProperties: false,
@@ -29,7 +29,7 @@ export const coachTools: FunctionDeclaration[] = [
   {
     name: "recommend_readings",
     description:
-      "Find REAL papers for the student to learn from. Give 1-3 short scholarly search queries (e.g. 'transformer attention survey', 'coral bleaching recovery review'). The app searches OpenAlex and shows the real results under your reply. Use this whenever you teach a concept or the student asks what to read. Never write paper titles yourself.",
+      "Find REAL things for the student to read and watch. Give 1-3 short scholarly search queries (e.g. 'transformer attention survey', 'coral bleaching recovery review'). The app lists real papers with save buttons, plus one easy article and one video, under your reply. Use it when the student asks what to read or watch, or would clearly benefit from a source. Never write paper titles yourself.",
     parametersJsonSchema: {
       type: "object",
       additionalProperties: false,
@@ -47,23 +47,11 @@ export const coachTools: FunctionDeclaration[] = [
   {
     name: "update_state",
     description:
-      "Propose a Project Brain patch for research-progress fields (candidate questions, chosen question, novelty claim, takeaways, gaps, conflict notes, open questions, milestones). It is NOT saved until the student accepts. Use update_profile for interest/background/experience/constraints. Do not include phase.",
+      "Suggest saving something the student said in their own words: question ideas, chosen question, gap, takeaways, or notes on papers that disagree. It is NOT saved until the student accepts.",
     parametersJsonSchema: {
       type: "object",
       additionalProperties: false,
       properties: {
-        interest: { type: "string" },
-        background: { type: "string" },
-        experienceLevel: {
-          type: "string",
-          enum: [
-            "brand_new",
-            "some_familiarity",
-            "intermediate",
-            "advanced",
-          ],
-        },
-        constraints: { type: "array", items: { type: "string" } },
         candidateQuestions: {
           type: "array",
           items: {
@@ -86,25 +74,6 @@ export const coachTools: FunctionDeclaration[] = [
           description: "Novelty/gap claim, or empty if none.",
         },
         openQuestions: { type: "array", items: { type: "string" } },
-        milestones: {
-          type: "object",
-          description:
-            "Partial milestone status update. orient_check cannot be set here; the app sets it when the student passes the comprehension check.",
-          additionalProperties: false,
-          properties: Object.fromEntries(
-            [
-              "orient_foundations",
-              "broad_ideation",
-              "literature_discussion",
-              "gap_analysis",
-              "question_formulation",
-              "conflict_refinement",
-            ].map((id) => [
-              id,
-              { type: "string", enum: ["not_started", "in_progress", "complete"] },
-            ]),
-          ),
-        },
         studentTakeaways: {
           type: "array",
           items: { type: "string" },

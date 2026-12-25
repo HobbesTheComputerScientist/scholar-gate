@@ -18,14 +18,14 @@ export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 export const DEFAULT_GEMINI_SUMMARY_MODEL = "gemini-3.5-flash-lite";
 
 const FALLBACK_MODELS = [
+  "gemini-3.5-flash-lite", // answers fast even when the others are busy
   "gemini-3.7-flash",
   "gemini-3.6-flash",
   "gemini-3.5-flash",
-  "gemini-3.5-flash-lite",
 ];
 
 /** How long one model gets to produce its first chunk / full JSON reply. */
-const FIRST_CHUNK_TIMEOUT_MS = 15_000;
+const FIRST_CHUNK_TIMEOUT_MS = 8_000;
 const UNHEALTHY_FOR_MS = 2 * 60_000;
 
 const globalForGemini = globalThis as typeof globalThis & {
@@ -95,6 +95,8 @@ export async function generateWithFallback(params: {
   /** Use only primaryModel (e.g. to continue a turn with thought signatures). */
   pinModel?: boolean;
   timeoutMs?: number;
+  /** Stop trying further models once this much time has passed. */
+  totalTimeoutMs?: number;
 }): Promise<{ response: GenerateContentResponse; model: string }> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) throw new GeminiUnavailableError(new Error("GEMINI_API_KEY is not set"));
@@ -104,11 +106,14 @@ export async function generateWithFallback(params: {
     params.pinModel && params.primaryModel
       ? [params.primaryModel]
       : modelChain(params.primaryModel);
+  const deadline = Date.now() + (params.totalTimeoutMs ?? Infinity);
   for (const model of models) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
     const abort = new AbortController();
     const timer = setTimeout(
       () => abort.abort(new Error("timed out")),
-      params.timeoutMs ?? FIRST_CHUNK_TIMEOUT_MS * 2,
+      Math.min(params.timeoutMs ?? FIRST_CHUNK_TIMEOUT_MS * 2, remaining),
     );
     try {
       const response = await ai.models.generateContent({

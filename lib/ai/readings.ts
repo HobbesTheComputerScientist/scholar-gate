@@ -1,7 +1,9 @@
+import { SAVE_LINK_PREFIX } from "@/lib/papers/save-link";
 import { searchOpenAlex, type PaperHit } from "@/lib/papers/openalex";
+import type { LearningLink } from "@/lib/db/types";
 
 /** Max readings shown under one coach reply. */
-const MAX_READINGS = 6;
+const MAX_READINGS = 4;
 
 /**
  * Turns the coach's search queries into REAL papers from OpenAlex. The coach
@@ -31,25 +33,33 @@ function escapeMarkdown(text: string): string {
 }
 
 /** Markdown block appended to the coach's reply (and stored with it). */
-export function formatReadings(queries: string[], hits: PaperHit[]): string {
+export function formatReadings(
+  queries: string[],
+  hits: PaperHit[],
+  links: LearningLink[] = [],
+): string {
+  const easier = links.length
+    ? `\n\n**Start here: easier to read or watch**\n${links
+        .map(
+          (link) =>
+            `- ${link.kind === "video" ? "Watch" : "Read"}: [${escapeMarkdown(link.title)}](<${link.url}>) — ${escapeMarkdown(link.source)}`,
+        )
+        .join("\n")}`
+    : "";
   if (hits.length === 0) {
-    return `\n\n---\n**Readings:** I searched OpenAlex for ${queries
+    return `\n\n---\nI looked for papers on ${queries
       .map((q) => `"${q}"`)
-      .join(", ")} but found nothing useful. Try the Literature panel with your own keywords.`;
+      .join(", ")} but didn't find a good match. Try other words in **Find papers**.${easier}`;
   }
   const lines = hits.map((hit) => {
     const authors =
-      hit.authors.slice(0, 3).join(", ") + (hit.authors.length > 3 ? " et al." : "");
+      hit.authors.slice(0, 2).join(", ") + (hit.authors.length > 2 ? " et al." : "");
     const link = hit.openAccessUrl ?? hit.url;
     const title = escapeMarkdown(hit.title);
-    const meta = [authors, hit.year, hit.citationCount != null ? `${hit.citationCount.toLocaleString("en-US")} citations` : null]
+    const meta = [authors, hit.year, hit.openAccessUrl ? "free to read" : null]
       .filter(Boolean)
       .join(" · ");
-    return `- ${link ? `[${title}](${link})` : title} — ${meta}${
-      hit.openAccessUrl ? " · free to read" : ""
-    }`;
+    return `- ${link ? `[${title}](<${link}>)` : title} — ${meta} [Save](${SAVE_LINK_PREFIX}${hit.externalId})`;
   });
-  return `\n\n---\n**Readings to learn from** (real papers found on OpenAlex for ${queries
-    .map((q) => `"${q}"`)
-    .join(", ")}; save the ones you read from the Literature panel):\n${lines.join("\n")}`;
+  return `\n\n---${easier}\n\n**Real papers to read**\n${lines.join("\n")}`;
 }

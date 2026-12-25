@@ -32,10 +32,11 @@ export type DbRepo = {
     name: string;
     state: ProjectState;
   }): Promise<Project>;
-  updateProjectState(
+  /** Applies `edit` to the newest saved state, so parallel edits both survive. */
+  mutateProjectState(
     userId: string,
     projectId: string,
-    state: ProjectState,
+    edit: (state: ProjectState) => ProjectState,
   ): Promise<Project>;
   deleteProject(userId: string, projectId: string): Promise<void>;
   listPapers(userId: string, projectId: string): Promise<Paper[]>;
@@ -45,6 +46,7 @@ export type DbRepo = {
     paperId: string,
     stance: PaperStance,
   ): Promise<Paper>;
+  deletePaper(userId: string, paperId: string): Promise<void>;
   /** Newest first. */
   listOrientChecks(userId: string, projectId: string): Promise<OrientCheck[]>;
   getOrientCheck(userId: string, checkId: string): Promise<OrientCheck | null>;

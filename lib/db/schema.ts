@@ -3,6 +3,7 @@ import { z } from "zod";
 import { PAPER_SEARCH_MODES } from "@/lib/papers/openalex";
 
 import {
+  EFFORTS,
   EXPERIENCE_LEVELS,
   MILESTONES,
   MILESTONE_STATUSES,
@@ -42,6 +43,54 @@ const milestonesSchema = z
     return base;
   });
 
+export const keyConceptSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  example: z.string().default(""),
+  misconception: z.string().default(""),
+  predict: z.string().default(""),
+  check: z
+    .object({
+      question: z.string(),
+      options: z.array(z.string()),
+      answer: z.string(),
+      why: z.string(),
+    })
+    .nullable()
+    .default(null),
+  task: z.string().default(""),
+  resources: z
+    .array(
+      z.object({
+        kind: z.enum(["video", "article"]),
+        title: z.string(),
+        source: z.string(),
+        url: z.string(),
+      }),
+    )
+    .default([]),
+  guess: z.string().default(""),
+  response: z.string().default(""),
+  feedback: z.string().default(""),
+  understood: z.boolean().default(false),
+});
+
+const discussionSchema = z.object({
+  kind: z.enum(["idea", "paper"]),
+  targetId: z.string(),
+  turns: z.array(
+    z.object({
+      lens: z.string(),
+      question: z.string(),
+      answer: z.string(),
+      feedback: z.string(),
+      effort: z.enum(EFFORTS),
+    }),
+  ),
+  next: z.object({ lens: z.string(), question: z.string() }).nullable(),
+});
+
 const stringList = z.array(z.string());
 
 /**
@@ -59,6 +108,8 @@ export const projectStateSchema = z.object({
   noveltyClaim: z.string().nullable(),
   openQuestions: stringList,
   milestones: milestonesSchema,
+  keyConcepts: z.array(keyConceptSchema).default([]),
+  discussions: z.array(discussionSchema).default([]),
   studentTakeaways: stringList.default([]),
   identifiedGaps: stringList.default([]),
   conflictingEvidenceNotes: stringList.default([]),
@@ -93,13 +144,6 @@ export const updateStatePayloadSchema = z
   .strict();
 
 /** Student profile fields the coach may fill in directly (no review step). */
-export const PROFILE_FIELDS = [
-  "interest",
-  "background",
-  "experienceLevel",
-  "constraints",
-] as const;
-
 export const updateProfilePayloadSchema = z
   .object({
     interest: z.string().trim().min(1).optional(),
@@ -158,14 +202,23 @@ export const proposedPatchPayloadSchema = z.discriminatedUnion("tool", [
 ]);
 
 export const createProjectInputSchema = z.object({
-  name: z.string().trim().min(1, "Project name is required."),
-  interest: z.string().trim().min(1, "Topic area is required."),
+  /** Optional: made from the topic when missing. */
+  name: z.string().trim().max(120).optional(),
+  interest: z.string().trim().min(2, "Tell us what you're curious about.").max(500),
   experienceLevel: experienceLevelSchema,
 });
 
 export const authInputSchema = z.object({
-  email: z.string().trim().email(),
-  password: z.string().min(6),
+  email: z.string().trim().email("Enter a full email address, like you@school.edu."),
+  password: z.string().min(6, "Use at least 6 characters for your password."),
+});
+
+export const signUpInputSchema = authInputSchema.extend({
+  mode: z.literal("signUp"),
+  /** 13 or older, with a parent's or guardian's OK if under 18. */
+  ageConfirmed: z.literal(true, {
+    error: "Check the age box to create an account.",
+  }),
 });
 
 export const chatInputSchema = z.object({
@@ -193,6 +246,11 @@ export const orientCheckQuestionSchema = z.object({
   rubric: z.string(),
   hint: z.string().optional(),
   kind: z.enum(["subject", "project"]).optional(),
+  type: z.enum(["choice", "short"]).optional(),
+  options: z.array(z.string()).optional(),
+  correctOption: z.string().optional(),
+  explanation: z.string().optional(),
+  concept: z.string().optional(),
 });
 
 export const orientCheckAnswerSchema = z.object({
@@ -209,7 +267,47 @@ export const patchActionSchema = z.object({
   action: z.enum(["accepted", "rejected"]),
 });
 
-export const projectStatePatchSchema = updateStatePayloadSchema;
+/** What the student may change directly: everything the coach may propose. */
+export const projectStatePatchSchema = updateStatePayloadSchema.extend({
+  /** Which lesson cards the student has understood, by concept id. */
+  understoodConcepts: stringList.max(30).optional(),
+});
+
+export const lockQuestionSchema = z.object({
+  question: z.string().trim().min(20, "Write your question as a full sentence.").max(600),
+  gap: z.string().trim().min(20, "Say a little more about what's still unknown.").max(2000),
+  why: z.string().trim().min(10, "Add a sentence on why you picked this question.").max(2000),
+});
+
+export const lessonResponseSchema = z.object({
+  conceptId: z.string().min(1),
+  guess: z.string().trim().max(1000).default(""),
+  answer: z.string().trim().min(1, "Write an answer first.").max(2000),
+});
+
+export const discussInputSchema = z.object({
+  kind: z.enum(["idea", "paper"]),
+  targetId: z.string().min(1),
+  /** The question being answered, so two open tabs can't mix up answers. */
+  question: z.string().min(1).max(2000),
+  answer: z.string().trim().min(1, "Write an answer first.").max(2000),
+});
+
+export const searchPlanSchema = z.object({
+  question: z.string().trim().min(5).max(600),
+  words: z.string().trim().min(2, "Try a few search words first.").max(200),
+});
+
+export const saveByOpenAlexIdSchema = z.object({
+  projectId: z.string().uuid(),
+  openAlexId: z.string().regex(/^W\d+$/),
+});
+
+export const explainPaperSchema = z.object({
+  title: z.string().trim().min(1).max(500),
+  abstract: z.string().trim().min(40).max(12000),
+  topic: z.string().trim().max(500).default(""),
+});
 
 export function parseProjectState(value: unknown): ProjectState {
   const parsed = projectStateSchema.safeParse(value);

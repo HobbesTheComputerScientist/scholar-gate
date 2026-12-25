@@ -2,26 +2,28 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/session";
 import { handleApiError, jsonError } from "@/lib/api/http";
+import { guardAi } from "@/lib/api/limit";
 import { orientCheckSubmitSchema } from "@/lib/db/schema";
 import { getRepo } from "@/lib/db/server";
-import {
-  generateOrientCheckQuestions,
-  gradeOrientCheckWithAI,
-} from "@/lib/orient/ai-check";
+import { generateQuiz, gradeQuiz } from "@/lib/orient/ai-check";
 import type { OrientCheck } from "@/lib/db/types";
-import { isInterestSpecific } from "@/lib/phases/gates";
+import { isInterestSpecific, withUnlockedPhase } from "@/lib/phases/gates";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** Rubrics hold the expected key points; never send them to the browser. */
+export const maxDuration = 60;
+
+/** Answers and rubrics never go to the browser before grading. */
 function forClient(check: OrientCheck) {
   return {
     ...check,
     questions: check.questions.map((question) => ({
       id: question.id,
       prompt: question.prompt,
-      hint: question.hint,
       kind: question.kind,
+      type: question.type ?? "short",
+      options: question.options,
+      concept: question.concept,
     })),
   };
 }
@@ -35,7 +37,7 @@ export async function GET(_request: Request, context: Ctx) {
   try {
     const user = await requireUser();
     const { id } = await context.params;
-    const repo = await getRepo();
+    const repo = await getRepo(user);
     const project = await repo.getProject(user.id, id);
     if (!project) {
       return jsonError("Project not found.", 404);
@@ -51,29 +53,23 @@ export async function POST(request: Request, context: Ctx) {
   try {
     const user = await requireUser();
     const { id } = await context.params;
-    const repo = await getRepo();
+    const repo = await getRepo(user);
     const project = await repo.getProject(user.id, id);
     if (!project) {
       return jsonError("Project not found.", 404);
     }
-    if (project.state.phase !== "orient") {
-      return jsonError("The comprehension check belongs to Orient.", 400);
-    }
-
     const input = postSchema.parse(await request.json());
 
     if (input.action === "start") {
       if (!isInterestSpecific(project.state.interest)) {
         return jsonError(
-          "Set a specific topic in the Project Brain before taking the check.",
+          "Make your topic a bit more specific first.",
           400,
         );
       }
-      const recent = await repo.listRecentMessages(user.id, id, 12);
-      const { questions, source } = await generateOrientCheckQuestions(
-        project.state,
-        recent,
-      );
+      guardAi(user.id);
+      const previous = await repo.listOrientChecks(user.id, id);
+      const questions = await generateQuiz(project.state, previous);
       const check = await repo.insertOrientCheck({
         userId: user.id,
         projectId: id,
@@ -84,20 +80,22 @@ export async function POST(request: Request, context: Ctx) {
         passed: false,
       });
       return Response.json(
-        { check: forClient(check), source },
+        { check: forClient(check) },
         { status: 201 },
       );
     }
 
     const existing = await repo.getOrientCheck(user.id, input.checkId);
     if (!existing || existing.projectId !== id) {
-      return jsonError("Orient check not found.", 404);
+      return jsonError("Quiz not found.", 404);
     }
+    // Results show the right answers, so every quiz counts once.
     if (existing.studentAnswers.length > 0) {
-      return jsonError("This check was already submitted. Start a new one.", 400);
+      return jsonError("This quiz was already graded. Start a new one.", 409);
     }
 
-    const grade = await gradeOrientCheckWithAI(
+    guardAi(user.id);
+    const grade = await gradeQuiz(
       existing.questions,
       input.answers,
       project.state,
@@ -108,18 +106,18 @@ export async function POST(request: Request, context: Ctx) {
       passed: grade.passed,
     });
 
-    let updatedProject = project;
-    if (grade.passed && project.state.milestones.orient_check !== "complete") {
-      updatedProject = await repo.updateProjectState(user.id, id, {
-        ...project.state,
-        milestones: { ...project.state.milestones, orient_check: "complete" },
-      });
-    }
+    const updatedProject = grade.passed
+      ? await repo.mutateProjectState(user.id, id, (state) =>
+          withUnlockedPhase({
+            ...state,
+            milestones: { ...state.milestones, orient_check: "complete" },
+          }),
+        )
+      : project;
 
     return Response.json({
       check: forClient(check),
       perQuestion: grade.perQuestion,
-      gradedBy: grade.gradedBy,
       project: updatedProject,
     });
   } catch (error) {

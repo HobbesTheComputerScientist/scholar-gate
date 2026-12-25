@@ -8,18 +8,18 @@ export const EXPERIENCE_LEVELS = [
 export type ExperienceLevel = (typeof EXPERIENCE_LEVELS)[number];
 
 export const EXPERIENCE_LEVEL_LABELS: Record<ExperienceLevel, string> = {
-  brand_new: "I'm brand new to this topic",
-  some_familiarity: "I know a little, but need structure",
-  intermediate: "I'm comfortable with the basics",
-  advanced: "I have strong subject-matter background",
+  brand_new: "Brand new to this",
+  some_familiarity: "I know a little",
+  intermediate: "I know the basics well",
+  advanced: "I know a lot about it",
 };
 
 export const PHASES = ["orient", "find_question"] as const;
 export type PhaseId = (typeof PHASES)[number];
 
 export const PHASE_LABELS: Record<PhaseId, string> = {
-  orient: "Phase 1: Orient",
-  find_question: "Phase 2: Find your question",
+  orient: "Part 1: Get to know your topic",
+  find_question: "Part 2: Find your question",
 };
 
 export const MILESTONES = [
@@ -80,6 +80,58 @@ export type CandidateQuestion = {
   notes: string;
 };
 
+/** One card in the student's lesson on the basics of their topic. */
+export type KeyConcept = {
+  id: string;
+  title: string;
+  summary: string;
+  example: string;
+  misconception: string;
+  /** A guess to make before reading. */
+  predict: string;
+  /** Practice question. Its answer is sent to the browser; the quiz's never is. */
+  check: { question: string; options: string[]; answer: string; why: string } | null;
+  /** Something to work out or explain in writing. */
+  task: string;
+  resources: LearningLink[];
+  /** The student's work on this idea, and the coach's reply to it. */
+  guess: string;
+  response: string;
+  feedback: string;
+  understood: boolean;
+};
+
+/** A real page outside the app, found by search (never written by a model). */
+export type LearningLink = {
+  kind: "video" | "article";
+  title: string;
+  source: string;
+  url: string;
+};
+
+export type DiscussionKind = "idea" | "paper";
+/** How much thinking an answer shows. */
+export const EFFORTS = ["none", "some", "solid"] as const;
+export type Effort = (typeof EFFORTS)[number];
+
+export type DiscussionTurn = {
+  lens: string;
+  question: string;
+  answer: string;
+  feedback: string;
+  effort: Effort;
+};
+
+/** A short back-and-forth about one question idea or one saved paper. */
+export type Discussion = {
+  kind: DiscussionKind;
+  /** The idea's id, or the paper's externalId (stable when projects move). */
+  targetId: string;
+  turns: DiscussionTurn[];
+  /** The question waiting for an answer; null when finished. */
+  next: { lens: string; question: string } | null;
+};
+
 export type ProjectState = {
   phase: PhaseId;
   interest: string;
@@ -91,6 +143,10 @@ export type ProjectState = {
   noveltyClaim: string | null;
   openQuestions: string[];
   milestones: Milestones;
+  /** The basics the coach teaches first; the quiz is based on these. */
+  keyConcepts: KeyConcept[];
+  /** Written only by the discuss route. */
+  discussions: Discussion[];
   /** Takeaways in the student's own words (never written by the coach). */
   studentTakeaways: string[];
   identifiedGaps: string[];
@@ -148,10 +204,20 @@ export type OrientCheckQuestion = {
   prompt: string;
   /** What a passing answer must show; used by the grader, never sent to the client. */
   rubric: string;
-  /** Optional nudge shown to the student (never the answer). */
+  /** Older quizzes only. */
   hint?: string;
   /** "subject": tests the topic's subject matter; "project": tests their plan. */
   kind?: "subject" | "project";
+  /** Missing means "short" (a written answer). */
+  type?: "choice" | "short";
+  /** Multiple choice only. */
+  options?: string[];
+  /** Multiple choice only; hidden from the client. */
+  correctOption?: string;
+  /** Why the answer is right; shown after grading. */
+  explanation?: string;
+  /** Title of the lesson idea it tests, for "what to review". */
+  concept?: string;
 };
 
 export type OrientCheckAnswer = {
@@ -230,6 +296,8 @@ export function emptyProjectState(
     noveltyClaim: null,
     openQuestions: [],
     milestones: emptyMilestones(),
+    keyConcepts: [],
+    discussions: [],
     studentTakeaways: [],
     identifiedGaps: [],
     conflictingEvidenceNotes: [],

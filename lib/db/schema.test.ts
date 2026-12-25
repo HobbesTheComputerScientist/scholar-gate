@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseProjectState, updateStatePayloadSchema } from "@/lib/db/schema";
+import { parseProjectState, updateStatePayloadSchema, signUpInputSchema } from "@/lib/db/schema";
 import { applyStatePatch } from "@/lib/patches/apply";
 import { emptyProjectState } from "@/lib/db/types";
 
@@ -42,5 +42,17 @@ describe("Project Brain schema", () => {
     expect(next.milestones.broad_ideation).toBe("in_progress");
     expect(next.milestones.orient_foundations).toBe("not_started");
     expect(next.identifiedGaps).toEqual(["No work on noisy labels"]);
+  });
+});
+
+describe("signUpInputSchema", () => {
+  const input = { mode: "signUp", email: "a@school.edu", password: "secret1" };
+
+  it("needs the age and permission box", () => {
+    expect(signUpInputSchema.safeParse({ ...input, ageConfirmed: true }).success).toBe(true);
+    for (const ageConfirmed of [undefined, false, "true"]) {
+      const result = signUpInputSchema.safeParse({ ...input, ageConfirmed });
+      expect(result.error?.issues[0].message).toMatch(/age box/);
+    }
   });
 });

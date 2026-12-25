@@ -1,36 +1,68 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Research Coach
 
-## Getting Started
+A friendly AI coach that helps high school and early college students turn
+"I wonder…" into a research question of their own, backed by real papers. It
+teaches and gives feedback; it never writes the paper.
 
-First, run the development server:
+## What it does
+
+| Part 1: Get to know your topic | Part 2: Find your question |
+| --- | --- |
+| **Your topic**: say what you're curious about, get help narrowing it | **Find papers**: search OpenAlex, plan the search with the coach, save five, and discuss each one |
+| **Learn the basics**: five ideas at your level: guess, read, practice, get feedback, plus videos and articles | **Your question**: test it, name the gap, say why you picked it |
+| **Question ideas**: write two, then think one through with the coach | **Your plan**: print, copy, or download it with real references |
+| **Quiz**: 15 questions (12 multiple choice, 3 written), a new quiz on every try | |
+
+A coach sits beside every step. It knows the whole project because every
+reply is built from saved project data, not from chat history.
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # then fill in the keys you have
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+You can start without keys, but lessons and the quiz need an AI key:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Set | You get |
+| --- | --- |
+| nothing | guest mode, projects saved in `.data/`, short built-in coach replies |
+| `GROQ_API_KEY` and/or `GEMINI_API_KEY` | the real AI coach, lessons, and quiz (Groq first, Gemini fallback) |
+| `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` | accounts and cloud storage |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Groq's free tier limits each model per minute and per day. The app spreads
+work over three models and waits out short limits, but heavy use can still
+get "The AI is busy". One student going through every step uses about 50
+requests; see `docs/HOSTING.md`.
 
-## Learn More
+## Where projects are saved
 
-To learn more about Next.js, take a look at the following resources:
+| Situation | Storage |
+| --- | --- |
+| Guest, or no Supabase keys | `.data/store.json` on the machine running the app |
+| Signed in, database has the original schema | Supabase, whole project in `projects.state` |
+| Signed in, after running migration `0003` | Supabase, one table per kind of data |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The app picks the right one by itself. Guest projects move into the account
+when the student signs in. `0003_reconcile_live_schema.sql` is optional, safe
+to run twice, and unpacks existing projects into the tables. A brand-new
+database needs only `0001_init.sql`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Guest mode is off on Vercel, where files do not persist.
 
-## Deploy on Vercel
+## Scripts
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+npm run dev     # dev server
+npm test        # unit tests (Vitest)
+npm run lint    # ESLint
+npm run build   # production build
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Docs
+
+- `docs/HOSTING.md`: put it online, step by step
+- `docs/PRODUCT.md`: product spec
+- `CLAUDE.md`: architecture and conventions for contributors and AI agents

@@ -63,3 +63,17 @@ body {
   color: hsl(var(--foreground));
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
+
+/* Printing a finished plan: dark ink on white paper. */
+@media print {
+  body,
+  .print-area,
+  .print-area * {
+    background: white !important;
+    color: black !important;
+  }
+  .print-area {
+    border: 0 !important;
+    padding: 0 !important;
+  }
+}

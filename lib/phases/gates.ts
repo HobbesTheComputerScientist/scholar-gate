@@ -1,4 +1,5 @@
 import type { Paper, ProjectState } from "@/lib/db/types";
+import { discussedPapers, isDiscussed } from "@/lib/discussions";
 
 export type GateCheck = {
   id: string;
@@ -7,55 +8,59 @@ export type GateCheck = {
 };
 
 const GENERIC_INTERESTS = new Set([
-  "ai",
-  "ml",
-  "machine learning",
-  "artificial intelligence",
-  "cs",
-  "computer science",
-  "research",
-  "deep learning",
+  "ai", "ml", "machine learning", "artificial intelligence", "cs",
+  "computer science", "research", "deep learning", "science", "biology",
+  "chemistry", "physics", "history", "psychology", "math", "medicine",
+  "sports", "music", "art", "technology", "space", "health", "economics",
+  "climate change", "social media", "the environment", "mental health",
+  "video games", "sleep", "food", "animals",
 ]);
 
+/** A topic someone could teach a lesson on: not one word, not a whole field. */
 export function isInterestSpecific(interest: string): boolean {
-  const trimmed = interest.trim();
-  if (trimmed.length < 12) {
-    return false;
-  }
-  return !GENERIC_INTERESTS.has(trimmed.toLowerCase());
+  const topic = interest.trim().toLowerCase().replace(/[.!?]+$/, "");
+  return topic.length >= 8 && topic.includes(" ") && !GENERIC_INTERESTS.has(topic);
 }
 
 export function evaluateOrientGates(state: ProjectState): GateCheck[] {
   return [
     {
       id: "interest",
-      label: "Specific topic area (not a one-word field like “AI”)",
+      label: "Pick a specific topic",
       passed: isInterestSpecific(state.interest),
     },
     {
       id: "background",
-      label: "Background: what you already know",
-      passed: state.background.trim().length >= 20,
+      label: "Say what you already know",
+      passed: state.background.trim().length >= 3,
     },
     {
       id: "constraints",
-      label: "At least one constraint (time, compute, data, advisor)",
+      label: "Add at least one limit, like time or equipment",
       passed: state.constraints.some((item) => item.trim().length > 0),
     },
     {
       id: "candidates",
-      label: "At least two candidate research questions",
-      passed: state.candidateQuestions.filter((q) => q.text.trim().length > 0)
-        .length >= 2,
+      label: "Write two question ideas",
+      passed:
+        state.candidateQuestions.filter((q) => q.text.trim().length > 0)
+          .length >= 2,
+    },
+    {
+      id: "thinking",
+      label: "Think one idea through with your coach",
+      passed: state.candidateQuestions.some((q) => isDiscussed(state, "idea", q.id)),
     },
     {
       id: "orient_check",
-      label: "Passed the Orient comprehension check",
-      // Set only by the server after a passing `orient_checks` row.
+      label: "Pass the quiz",
+      // Set only by the server after a passing quiz.
       passed: state.milestones.orient_check === "complete",
     },
   ];
 }
+
+export const PAPERS_NEEDED = 5;
 
 export function evaluateFindQuestionGates(
   state: ProjectState,
@@ -64,40 +69,58 @@ export function evaluateFindQuestionGates(
 ): GateCheck[] {
   return [
     {
+      id: "papers",
+      label: `Save ${PAPERS_NEEDED} papers`,
+      passed: papers.length >= PAPERS_NEEDED,
+    },
+    {
+      id: "discussed",
+      label: `Discuss ${PAPERS_NEEDED} papers with your coach`,
+      passed: discussedPapers(state, papers).length >= PAPERS_NEEDED,
+    },
+    {
       id: "question",
-      label: "Concrete, answerable research question",
+      label: "Choose your research question",
       passed: (state.chosenQuestion ?? "").trim().length >= 20,
     },
     {
       id: "novelty",
-      label: "Novelty / gap claim relative to saved papers",
+      label: "Say what's still unknown (your gap)",
       passed: (state.noveltyClaim ?? "").trim().length >= 20,
     },
     {
-      id: "papers",
-      label: "At least three papers saved on this project",
-      passed: papers.length >= 3,
-    },
-    {
       id: "decision",
-      label: "Logged decision explaining why this question",
+      label: "Explain why you picked it",
       passed: decisionCount >= 1,
     },
   ];
 }
 
-export function allPassed(checks: GateCheck[]): boolean {
-  return checks.every((check) => check.passed);
-}
-
-export function canEnterFindQuestion(state: ProjectState): boolean {
-  return allPassed(evaluateOrientGates(state));
-}
-
-export function isFindQuestionComplete(
+/**
+ * The question step opens after the reading is done. Projects that chose a
+ * question before this rule existed keep their access.
+ */
+export function canChooseQuestion(
   state: ProjectState,
   papers: Paper[],
   decisionCount: number,
 ): boolean {
-  return allPassed(evaluateFindQuestionGates(state, papers, decisionCount));
+  const checks = evaluateFindQuestionGates(state, papers, decisionCount);
+  const passed = (...ids: string[]) =>
+    checks.every((check) => check.passed || !ids.includes(check.id));
+  return passed("papers", "discussed") || passed("question", "novelty", "decision");
+}
+
+export function canEnterFindQuestion(state: ProjectState): boolean {
+  return evaluateOrientGates(state).every((check) => check.passed);
+}
+
+/**
+ * Opens Part 2 as soon as every Part 1 item is done, whatever order they were
+ * done in. Only the server calls this, and it never moves a project back.
+ */
+export function withUnlockedPhase(state: ProjectState): ProjectState {
+  return state.phase === "orient" && canEnterFindQuestion(state)
+    ? { ...state, phase: "find_question" }
+    : state;
 }

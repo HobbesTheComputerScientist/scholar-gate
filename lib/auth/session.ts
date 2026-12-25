@@ -5,25 +5,35 @@ import {
   readLocalUserId,
 } from "@/lib/auth/local-session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import type { Profile } from "@/lib/db/types";
 
 export type SessionUser = {
   id: string;
   email: string | null;
   displayName: string | null;
+  /** Using the app without an account. */
+  guest?: boolean;
 };
+
+/** A guest cookie, if this browser has one. */
+export async function getGuestUser(): Promise<SessionUser | null> {
+  const userId = await readLocalUserId();
+  const local = userId ? getLocalUser(userId) : null;
+  return local?.guest
+    ? { id: local.id, email: null, displayName: "Guest", guest: true }
+    : null;
+}
 
 export async function getSessionUser(): Promise<SessionUser | null> {
   if (isSupabaseConfigured()) {
     const supabase = await createSupabaseServerClient();
     if (!supabase) {
-      return null;
+      return getGuestUser();
     }
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) {
-      return null;
+      return getGuestUser();
     }
-    const fallback: SessionUser = {
+    return {
       id: data.user.id,
       email: data.user.email ?? null,
       displayName:
@@ -31,27 +41,6 @@ export async function getSessionUser(): Promise<SessionUser | null> {
         data.user.email?.split("@")[0] ??
         null,
     };
-    // The auth session is the source of truth for "signed in". A profiles
-    // row is nice-to-have; if it cannot be read or written (e.g. the live
-    // schema is behind the migrations), keep the user signed in.
-    try {
-      const repo = await getRepo();
-      let profile: Profile | null = await repo.getProfile(data.user.id);
-      if (!profile) {
-        profile = await repo.upsertProfile(fallback);
-      }
-      return {
-        id: profile.id,
-        email: profile.email ?? fallback.email,
-        displayName: profile.displayName ?? fallback.displayName,
-      };
-    } catch (profileError) {
-      console.error(
-        "[auth] profiles read/write failed; using auth user. Run supabase/migrations/0003_reconcile_live_schema.sql.",
-        profileError instanceof Error ? profileError.message : profileError,
-      );
-      return fallback;
-    }
   }
 
   const userId = await readLocalUserId();
@@ -62,17 +51,32 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (!local) {
     return null;
   }
-  const repo = await getRepo();
-  await repo.upsertProfile({
-    id: local.id,
-    email: local.email,
-    displayName: local.displayName,
-  });
+  if (local.guest) {
+    return getGuestUser();
+  }
   return {
     id: local.id,
     email: local.email,
     displayName: local.displayName,
   };
+}
+
+/**
+ * Makes sure an account has its profiles row. Called when a session loads,
+ * not on every request. Failing is fine: the auth session decides who is
+ * signed in.
+ */
+export async function ensureProfile(user: SessionUser): Promise<void> {
+  if (user.guest) return;
+  try {
+    const repo = await getRepo(user);
+    if (!(await repo.getProfile(user.id))) await repo.upsertProfile(user);
+  } catch (error) {
+    console.error(
+      "[auth] could not read or write the profile:",
+      error instanceof Error ? error.message : error,
+    );
+  }
 }
 
 export async function requireUser(): Promise<SessionUser> {
