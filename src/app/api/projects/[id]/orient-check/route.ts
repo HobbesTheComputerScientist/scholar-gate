@@ -9,11 +9,11 @@ import {
   gradeOrientCheckWithAI,
 } from "@/lib/orient/ai-check";
 import type { OrientCheck } from "@/lib/db/types";
-import { isInterestSpecific } from "@/lib/phases/gates";
+import { isInterestSpecific, withUnlockedPhase } from "@/lib/phases/gates";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** Rubrics hold the expected key points; never send them to the browser. */
+/** Answers and rubrics never go to the browser. */
 function forClient(check: OrientCheck) {
   return {
     ...check,
@@ -22,6 +22,8 @@ function forClient(check: OrientCheck) {
       prompt: question.prompt,
       hint: question.hint,
       kind: question.kind,
+      type: question.type ?? "short",
+      options: question.options,
     })),
   };
 }
@@ -35,7 +37,7 @@ export async function GET(_request: Request, context: Ctx) {
   try {
     const user = await requireUser();
     const { id } = await context.params;
-    const repo = await getRepo();
+    const repo = await getRepo(user);
     const project = await repo.getProject(user.id, id);
     if (!project) {
       return jsonError("Project not found.", 404);
@@ -51,21 +53,17 @@ export async function POST(request: Request, context: Ctx) {
   try {
     const user = await requireUser();
     const { id } = await context.params;
-    const repo = await getRepo();
+    const repo = await getRepo(user);
     const project = await repo.getProject(user.id, id);
     if (!project) {
       return jsonError("Project not found.", 404);
     }
-    if (project.state.phase !== "orient") {
-      return jsonError("The comprehension check belongs to Orient.", 400);
-    }
-
     const input = postSchema.parse(await request.json());
 
     if (input.action === "start") {
       if (!isInterestSpecific(project.state.interest)) {
         return jsonError(
-          "Set a specific topic in the Project Brain before taking the check.",
+          "Make your topic a bit more specific first.",
           400,
         );
       }
@@ -91,11 +89,11 @@ export async function POST(request: Request, context: Ctx) {
 
     const existing = await repo.getOrientCheck(user.id, input.checkId);
     if (!existing || existing.projectId !== id) {
-      return jsonError("Orient check not found.", 404);
+      return jsonError("Quiz not found.", 404);
     }
     // A failed attempt can be revised and resubmitted; a passed one is final.
     if (existing.passed) {
-      return jsonError("You already passed this check.", 400);
+      return jsonError("You already passed this quiz.", 400);
     }
 
     const grade = await gradeOrientCheckWithAI(
@@ -109,13 +107,14 @@ export async function POST(request: Request, context: Ctx) {
       passed: grade.passed,
     });
 
-    let updatedProject = project;
-    if (grade.passed && project.state.milestones.orient_check !== "complete") {
-      updatedProject = await repo.updateProjectState(user.id, id, {
-        ...project.state,
-        milestones: { ...project.state.milestones, orient_check: "complete" },
-      });
-    }
+    const updatedProject = grade.passed
+      ? await repo.mutateProjectState(user.id, id, (state) =>
+          withUnlockedPhase({
+            ...state,
+            milestones: { ...state.milestones, orient_check: "complete" },
+          }),
+        )
+      : project;
 
     return Response.json({
       check: forClient(check),

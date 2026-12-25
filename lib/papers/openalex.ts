@@ -56,6 +56,8 @@ const MAX_PHRASE_WORDS = 4;
 /** Foundational: rerank this many relevance hits by citations. */
 const FOUNDATIONAL_POOL = 25;
 
+const SEARCH_TIMEOUT_MS = 12_000;
+
 const SELECT_FIELDS = [
   "id",
   "display_name",
@@ -222,12 +224,11 @@ export async function searchOpenAlex(
 
   const response = await fetch(`${OPENALEX_WORKS_URL}?${params.toString()}`, {
     headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
   });
 
   if (!response.ok) {
-    throw new Error(
-      `OpenAlex request failed (${response.status}). Try again in a moment.`,
-    );
+    throw new Error("Paper search is having trouble. Try again in a moment.");
   }
 
   const body = openAlexResponseSchema.parse(await response.json());
@@ -242,4 +243,19 @@ export async function searchOpenAlex(
     hits.sort((a, b) => (b.citationCount ?? 0) - (a.citationCount ?? 0));
   }
   return hits.slice(0, limit);
+}
+
+/** One work by its short id (`W…`). */
+export async function getOpenAlexWork(id: string): Promise<PaperHit> {
+  const apiKey = process.env.OPENALEX_API_KEY?.trim();
+  const params = new URLSearchParams({ select: SELECT_FIELDS });
+  if (apiKey) params.set("api_key", apiKey);
+  const response = await fetch(`${OPENALEX_WORKS_URL}/${id}?${params}`, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error("Could not find that paper. Try again.");
+  const hit = workToHit(openAlexWorkSchema.parse(await response.json()));
+  if (!hit) throw new Error("That paper has no title, so it can't be saved.");
+  return hit;
 }

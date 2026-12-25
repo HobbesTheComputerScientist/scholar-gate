@@ -11,7 +11,7 @@ export async function POST(request: Request, context: Ctx) {
     const user = await requireUser();
     const { id } = await context.params;
     const { action } = patchActionSchema.parse(await request.json());
-    const repo = await getRepo();
+    const repo = await getRepo(user);
     const patch = await repo.getPatch(user.id, id);
     if (!patch) {
       return jsonError("Patch not found.", 404);

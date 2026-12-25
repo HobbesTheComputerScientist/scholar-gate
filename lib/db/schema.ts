@@ -42,6 +42,15 @@ const milestonesSchema = z
     return base;
   });
 
+export const keyConceptSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  example: z.string().default(""),
+  misconception: z.string().default(""),
+  understood: z.boolean().default(false),
+});
+
 const stringList = z.array(z.string());
 
 /**
@@ -59,6 +68,7 @@ export const projectStateSchema = z.object({
   noveltyClaim: z.string().nullable(),
   openQuestions: stringList,
   milestones: milestonesSchema,
+  keyConcepts: z.array(keyConceptSchema).default([]),
   studentTakeaways: stringList.default([]),
   identifiedGaps: stringList.default([]),
   conflictingEvidenceNotes: stringList.default([]),
@@ -151,14 +161,15 @@ export const proposedPatchPayloadSchema = z.discriminatedUnion("tool", [
 ]);
 
 export const createProjectInputSchema = z.object({
-  name: z.string().trim().min(1, "Project name is required."),
-  interest: z.string().trim().min(1, "Topic area is required."),
+  /** Optional: made from the topic when missing. */
+  name: z.string().trim().max(120).optional(),
+  interest: z.string().trim().min(2, "Tell us what you're curious about.").max(500),
   experienceLevel: experienceLevelSchema,
 });
 
 export const authInputSchema = z.object({
-  email: z.string().trim().email(),
-  password: z.string().min(6),
+  email: z.string().trim().email("Enter a full email address, like you@school.edu."),
+  password: z.string().min(6, "Use at least 6 characters for your password."),
 });
 
 export const chatInputSchema = z.object({
@@ -186,6 +197,10 @@ export const orientCheckQuestionSchema = z.object({
   rubric: z.string(),
   hint: z.string().optional(),
   kind: z.enum(["subject", "project"]).optional(),
+  type: z.enum(["choice", "short"]).optional(),
+  options: z.array(z.string()).optional(),
+  correctOption: z.string().optional(),
+  explanation: z.string().optional(),
 });
 
 export const orientCheckAnswerSchema = z.object({
@@ -202,7 +217,28 @@ export const patchActionSchema = z.object({
   action: z.enum(["accepted", "rejected"]),
 });
 
-export const projectStatePatchSchema = updateStatePayloadSchema;
+/** What the student may change directly: everything the coach may propose. */
+export const projectStatePatchSchema = updateStatePayloadSchema.extend({
+  /** Which lesson cards the student has understood, by concept id. */
+  understoodConcepts: stringList.max(30).optional(),
+});
+
+export const lockQuestionSchema = z.object({
+  question: z.string().trim().min(20, "Write your question as a full sentence.").max(600),
+  gap: z.string().trim().min(20, "Say a little more about what's still unknown.").max(2000),
+  why: z.string().trim().min(10, "Add a sentence on why you picked this question.").max(2000),
+});
+
+export const saveByOpenAlexIdSchema = z.object({
+  projectId: z.string().uuid(),
+  openAlexId: z.string().regex(/^W\d+$/),
+});
+
+export const explainPaperSchema = z.object({
+  title: z.string().trim().min(1).max(500),
+  abstract: z.string().trim().min(40).max(12000),
+  topic: z.string().trim().max(500).default(""),
+});
 
 export function parseProjectState(value: unknown): ProjectState {
   const parsed = projectStateSchema.safeParse(value);

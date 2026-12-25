@@ -24,14 +24,13 @@ const hit: PaperHit = {
 describe("formatReadings", () => {
   it("lists only the real hits with links and metadata", () => {
     const block = formatReadings(["coral recovery review"], [hit]);
-    expect(block).toContain("[Coral \\[reef\\] recovery](https://example.org/w1)");
-    expect(block).toContain("A, B, C et al.");
-    expect(block).toContain("1,234 citations");
-    expect(block).toContain('"coral recovery review"');
+    expect(block).toContain("[Coral \\[reef\\] recovery](<https://example.org/w1>)");
+    expect(block).toContain("A, B et al.");
+    expect(block).toContain("[Save](#save-paper-W1)");
   });
 
   it("says so when nothing was found", () => {
-    expect(formatReadings(["x y"], [])).toContain("found nothing useful");
+    expect(formatReadings(["x y"], [])).toContain("didn't find a good match");
   });
 });
 

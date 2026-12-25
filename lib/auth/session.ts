@@ -11,17 +11,28 @@ export type SessionUser = {
   id: string;
   email: string | null;
   displayName: string | null;
+  /** Using the app without an account. */
+  guest?: boolean;
 };
+
+/** A guest cookie, if this browser has one. */
+export async function getGuestUser(): Promise<SessionUser | null> {
+  const userId = await readLocalUserId();
+  const local = userId ? getLocalUser(userId) : null;
+  return local?.guest
+    ? { id: local.id, email: null, displayName: "Guest", guest: true }
+    : null;
+}
 
 export async function getSessionUser(): Promise<SessionUser | null> {
   if (isSupabaseConfigured()) {
     const supabase = await createSupabaseServerClient();
     if (!supabase) {
-      return null;
+      return getGuestUser();
     }
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) {
-      return null;
+      return getGuestUser();
     }
     const fallback: SessionUser = {
       id: data.user.id,
@@ -35,7 +46,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     // row is nice-to-have; if it cannot be read or written (e.g. the live
     // schema is behind the migrations), keep the user signed in.
     try {
-      const repo = await getRepo();
+      const repo = await getRepo(fallback);
       let profile: Profile | null = await repo.getProfile(data.user.id);
       if (!profile) {
         profile = await repo.upsertProfile(fallback);
@@ -47,7 +58,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       };
     } catch (profileError) {
       console.error(
-        "[auth] profiles read/write failed; using auth user. Run supabase/migrations/0003_reconcile_live_schema.sql.",
+        "[auth] profiles read/write failed; using auth user.",
         profileError instanceof Error ? profileError.message : profileError,
       );
       return fallback;
@@ -62,12 +73,9 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (!local) {
     return null;
   }
-  const repo = await getRepo();
-  await repo.upsertProfile({
-    id: local.id,
-    email: local.email,
-    displayName: local.displayName,
-  });
+  if (local.guest) {
+    return getGuestUser();
+  }
   return {
     id: local.id,
     email: local.email,

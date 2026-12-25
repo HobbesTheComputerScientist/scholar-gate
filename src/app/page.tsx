@@ -1,276 +1,384 @@
 "use client";
 
-import { BookOpen, Compass, Sparkles } from "lucide-react";
+import { ArrowRight, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { AuthModal } from "@/src/components/auth-modal";
-import { ItemList } from "@/src/components/item-list";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { api, messageOf } from "@/lib/client/api";
+import { EXPERIENCE_LEVEL_LABELS, type ExperienceLevel, type Project } from "@/lib/db/types";
+import { currentStep, type Step } from "@/lib/phases/steps";
+import { AuthModal, type AuthMode } from "@/src/components/auth-modal";
 import { Logo } from "@/src/components/logo";
-import { NewProjectModal } from "@/src/components/new-project-modal";
-import type { Project } from "@/lib/db/types";
+import { Chip, ErrorNote, Working } from "@/src/components/ui-bits";
 
-type MeResponse = {
-  user: { id: string; email: string | null; displayName: string | null } | null;
-  persistence: "supabase" | "server" | "local";
-  error?: string;
+type Me = {
+  user: {
+    id: string;
+    email: string | null;
+    displayName: string | null;
+    guest?: boolean;
+  } | null;
+  persistence: "supabase" | "documents" | "local";
+  guestsAllowed: boolean;
 };
 
-const HIGHLIGHTS = [
-  {
-    icon: Compass,
-    title: "Orient",
-    body: "Turn a vague interest into constraints and candidate questions.",
-  },
-  {
-    icon: BookOpen,
-    title: "Find your question",
-    body: "Read real papers, spot the gap, and land on a question you can defend.",
-  },
-  {
-    icon: Sparkles,
-    title: "Project Brain",
-    body: "Your project notes, saved papers, and decisions in one place. Nothing changes without your OK.",
-  },
-] as const;
+type Item = { project: Project; steps: Step[] };
 
-export default function DashboardPage() {
+const EXAMPLES = [
+  "How phone use at night affects teens' sleep",
+  "Microplastics in local rivers",
+  "Why some songs get stuck in your head",
+  "How bilingual kids switch languages",
+];
+
+const HOW_IT_WORKS = [
+  {
+    title: "Get to know your topic",
+    body: "Short lessons in plain English, a coach you can ask anything, and a quick quiz.",
+  },
+  {
+    title: "Read real studies",
+    body: "Search millions of papers and get any summary explained simply.",
+  },
+  {
+    title: "Leave with a plan",
+    body: "Your own research question, why it matters, and your sources, ready to show a teacher.",
+  },
+];
+
+export default function HomePage() {
   const router = useRouter();
-  const [me, setMe] = useState<MeResponse | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [authOpen, setAuthOpen] = useState(false);
-  const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [me, setMe] = useState<Me | null>(null);
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [topic, setTopic] = useState("");
+  const [level, setLevel] = useState<ExperienceLevel>("brand_new");
+  const [starting, setStarting] = useState(false);
+  const [auth, setAuth] = useState<{ open: boolean; mode: AuthMode; thenStart: boolean }>({
+    open: false,
+    mode: "signIn",
+    thenStart: false,
+  });
+  const [deleting, setDeleting] = useState<Item | null>(null);
 
-  const loadMe = useCallback(async () => {
+  const load = useCallback(async () => {
     try {
-      const response = await fetch("/api/me");
-      const body = (await response.json()) as MeResponse;
-      setMe(body);
-      setAuthError(
-        response.ok ? null : (body.error ?? "Could not check your session."),
-      );
-      return body;
-    } catch {
-      const body: MeResponse = { user: null, persistence: "local" };
-      setMe(body);
-      setAuthError("Could not reach the server to check your session.");
-      return body;
-    }
-  }, []);
-
-  const loadProjects = useCallback(async () => {
-    setIsLoadingProjects(true);
-    setLoadError(null);
-    try {
-      const response = await fetch("/api/projects");
-      const body = (await response.json()) as {
-        projects?: Project[];
-        error?: string;
-      };
-      if (response.status === 401) {
-        setProjects([]);
-        return;
-      }
-      if (!response.ok) {
-        throw new Error(body.error ?? "Could not load projects.");
-      }
-      setProjects(body.projects ?? []);
-    } catch (error) {
-      setLoadError(
-        error instanceof Error ? error.message : "Could not load projects.",
-      );
-    } finally {
-      setIsLoadingProjects(false);
+      const next = await api<Me>("/api/me");
+      setMe(next);
+      setItems(next.user ? (await api<{ items: Item[] }>("/api/projects")).items : []);
+      return next;
+    } catch (loadError) {
+      setMe((current) => current ?? { user: null, persistence: "local", guestsAllowed: true });
+      setItems((current) => current ?? []);
+      setError(messageOf(loadError));
+      return null;
     }
   }, []);
 
   useEffect(() => {
     void (async () => {
       // Error from an email-confirmation redirect (see src/proxy.ts).
-      const params = new URLSearchParams(window.location.search);
-      const redirectError = params.get("auth_error");
+      const url = new URL(window.location.href);
+      const redirectError = url.searchParams.get("auth_error");
       if (redirectError) {
-        params.delete("auth_error");
-        const query = params.toString();
-        window.history.replaceState(
-          null,
-          "",
-          window.location.pathname + (query ? `?${query}` : ""),
-        );
+        url.searchParams.delete("auth_error");
+        window.history.replaceState(null, "", url);
       }
-      const current = await loadMe();
+      await load();
       if (redirectError) {
-        setAuthError(`Email confirmation failed: ${redirectError}`);
-      }
-      if (current.user) {
-        await loadProjects();
+        setError(`That confirmation link didn't work: ${redirectError}. Try signing in.`);
       }
     })();
-  }, [loadMe, loadProjects]);
+  }, [load]);
+
+  const createProject = async () => {
+    setStarting(true);
+    setError(null);
+    try {
+      const { project } = await api<{ project: Project }>("/api/projects", {
+        body: { interest: topic, experienceLevel: level },
+      });
+      router.push(`/projects/${project.id}`);
+    } catch (startError) {
+      setError(messageOf(startError));
+      setStarting(false);
+    }
+  };
+
+  async function handleStart(event: FormEvent) {
+    event.preventDefault();
+    if (topic.trim().length < 2) {
+      document.getElementById("topic")?.focus();
+      return;
+    }
+    if (!me?.user) {
+      if (!me?.guestsAllowed) {
+        setAuth({ open: true, mode: "signUp", thenStart: true });
+        return;
+      }
+      setStarting(true);
+      try {
+        await api("/api/auth", { body: { mode: "guest" } });
+      } catch (guestError) {
+        setError(messageOf(guestError));
+        setStarting(false);
+        return;
+      }
+    }
+    await createProject();
+  }
 
   async function handleAuthed() {
-    const current = await loadMe();
-    if (!current.user) {
-      setAuthError(
-        (current.error ? `${current.error} ` : "") +
-          "Sign-in succeeded but no session was found. Check that cookies are allowed for this site.",
+    const next = await load();
+    if (!next?.user || next.user.guest) {
+      setError(
+        "You're signed in, but this browser didn't keep the session. Allow cookies for this site and try again.",
       );
       return;
     }
-    await loadProjects();
+    if (auth.thenStart) await createProject();
   }
 
   async function handleSignOut() {
-    await fetch("/api/auth", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode: "signOut" }),
-    });
-    setMe({ user: null, persistence: me?.persistence ?? "local" });
-    setProjects([]);
+    await api("/api/auth", { body: { mode: "signOut" } }).catch(() => undefined);
+    setItems([]);
+    await load();
   }
 
-  async function handleDelete(projectId: string) {
-    await fetch(`/api/projects/${projectId}`, { method: "DELETE" });
-    setProjects((current) => current.filter((project) => project.id !== projectId));
+  async function handleDelete(item: Item) {
+    setDeleting(null);
+    try {
+      await api(`/api/projects/${item.project.id}`, { method: "DELETE" });
+      setItems((current) => (current ?? []).filter((row) => row.project.id !== item.project.id));
+    } catch (deleteError) {
+      setError(messageOf(deleteError));
+    }
   }
+
+  const user = me?.user;
+  const hasProjects = (items?.length ?? 0) > 0;
 
   return (
-    <div className="min-h-full bg-slate-950">
-      <header className="border-b border-slate-800 bg-gradient-to-b from-slate-900 to-slate-950">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-          <Logo />
-          <div className="flex items-center gap-2">
-            {me?.user ? (
-              <>
-                <span className="hidden text-xs text-muted-foreground sm:inline">
-                  {me.user.email}
-                </span>
-                <Button type="button" size="sm" variant="outline" onClick={() => void handleSignOut()}>
-                  Sign out
-                </Button>
-              </>
-            ) : (
-              <Button type="button" size="sm" onClick={() => setAuthOpen(true)}>
-                Sign in
-              </Button>
-            )}
+    <div className="min-h-dvh">
+      <header className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
+        <Logo />
+        {me === null ? null : user && !user.guest ? (
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="hidden truncate text-sm text-slate-400 sm:inline">{user.email}</span>
+            <Button size="sm" variant="ghost" onClick={() => void handleSignOut()}>
+              Sign out
+            </Button>
           </div>
-        </div>
-        <div className="mx-auto max-w-6xl px-4 pb-12 sm:px-6 lg:px-8">
-          <div className="grid gap-10 lg:grid-cols-[1.2fr_1fr] lg:items-center">
-            <div className="flex flex-col gap-5">
-              <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-                Find your own research question, not a ghostwritten paper.
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setAuth({ open: true, mode: "signIn", thenStart: false })}
+          >
+            Sign in
+          </Button>
+        )}
+      </header>
+
+      <main className="mx-auto max-w-5xl space-y-16 px-4 pb-20 pt-8 sm:px-6 sm:pt-14">
+        {hasProjects ? (
+          <section className="space-y-4" aria-labelledby="projects-heading">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h1 id="projects-heading" className="text-2xl font-semibold tracking-tight">
+                Pick up where you left off
               </h1>
-              <p className="max-w-xl text-lg text-muted-foreground">
-                A coach for starting research in any field. It helps you get
-                oriented, read real papers, and land on a question you can
-                defend. You accept or reject every change to your project.
+              {user?.guest ? (
+                <button
+                  type="button"
+                  className="text-sm text-sky-300 underline underline-offset-4 hover:text-sky-200"
+                  onClick={() => setAuth({ open: true, mode: "signUp", thenStart: false })}
+                >
+                  Create a free account to keep these for good
+                </button>
+              ) : me?.persistence === "local" && user ? (
+                <p className="text-sm text-slate-400">Saved on this computer</p>
+              ) : null}
+            </div>
+            <ul className="divide-y divide-slate-800 overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+              {(items ?? []).map((item) => (
+                <ProjectRow key={item.project.id} item={item} onDelete={() => setDeleting(item)} />
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <section className="max-w-3xl space-y-7">
+          {hasProjects ? (
+            <h2 className="text-xl font-semibold">Start something new</h2>
+          ) : (
+            <div className="space-y-4">
+              <h1 className="text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
+                Turn something you&apos;re curious about into real research.
+              </h1>
+              <p className="max-w-2xl text-pretty text-lg leading-relaxed text-slate-300">
+                A friendly coach walks you from &ldquo;I wonder&rdquo; to a research question of
+                your own, backed by real studies. No experience needed.
               </p>
-              <div className="flex flex-wrap gap-3 pt-1">
-                <Button
-                  type="button"
-                  size="lg"
-                  onClick={() =>
-                    me?.user ? setNewProjectOpen(true) : setAuthOpen(true)
-                  }
-                >
-                  Start new project
-                </Button>
-                <Button
-                  type="button"
-                  size="lg"
-                  variant="outline"
-                  onClick={() => void loadProjects()}
-                  disabled={!me?.user || isLoadingProjects}
-                >
-                  Refresh projects
+            </div>
+          )}
+
+          <form className="space-y-5" onSubmit={(event) => void handleStart(event)}>
+            <div className="space-y-2">
+              <label htmlFor="topic" className="block font-medium">
+                What are you curious about?
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  id="topic"
+                  value={topic}
+                  onChange={(event) => setTopic(event.target.value)}
+                  placeholder="Anything at all, like sleep, sharks, or music"
+                  className="h-12 text-base md:text-base"
+                  maxLength={300}
+                  autoComplete="off"
+                />
+                <Button type="submit" size="lg" className="h-12" disabled={starting || me === null}>
+                  {starting ? (
+                    <Working>Starting</Working>
+                  ) : (
+                    <>
+                      Start exploring <ArrowRight aria-hidden />
+                    </>
+                  )}
                 </Button>
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
-              {HIGHLIGHTS.map(({ icon: Icon, title, body }) => (
-                <div key={title} className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-lg shadow-black/20">
-                  <Icon className="mb-2 size-5 text-sky-400" aria-hidden />
-                  <p className="text-sm font-medium">{title}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{body}</p>
-                </div>
-              ))}
+            <div className="space-y-2">
+              <p className="text-sm text-slate-400">Need an idea? Try one of these:</p>
+              <div className="flex flex-wrap gap-2">
+                {EXAMPLES.map((example) => (
+                  <Chip
+                    key={example}
+                    selected={topic === example}
+                    onClick={() => setTopic(example)}
+                  >
+                    {example}
+                  </Chip>
+                ))}
+              </div>
             </div>
-          </div>
-        </div>
-      </header>
+            <fieldset className="space-y-2">
+              <legend className="text-sm text-slate-400">
+                How much do you know about it already?
+              </legend>
+              <div className="flex flex-wrap gap-2 pt-2">
+                {(Object.entries(EXPERIENCE_LEVEL_LABELS) as [ExperienceLevel, string][]).map(
+                  ([value, label]) => (
+                    <Chip key={value} selected={level === value} onClick={() => setLevel(value)}>
+                      {label}
+                    </Chip>
+                  ),
+                )}
+              </div>
+            </fieldset>
+            {error ? <ErrorNote>{error}</ErrorNote> : null}
+            {me && !user && me.guestsAllowed ? (
+              <p className="text-sm text-slate-400">
+                Free, and you don&apos;t need an account to start.
+              </p>
+            ) : null}
+          </form>
+        </section>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-        {me?.user && me.persistence === "server" ? (
-          <p
-            role="status"
-            className="mb-6 rounded-lg border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100"
-          >
-            Your account is live, but projects are saved on this server only
-            and reset when it restarts. They will be stored permanently once
-            the database is upgraded.
+        <section
+          aria-labelledby="how-heading"
+          className="space-y-5 border-t border-slate-800 pt-10"
+        >
+          <h2 id="how-heading" className="text-xl font-semibold">
+            How it works
+          </h2>
+          <ol className="grid gap-6 sm:grid-cols-3">
+            {HOW_IT_WORKS.map((part, index) => (
+              <li key={part.title} className="space-y-1.5">
+                <p className="font-medium">
+                  <span className="mr-2 text-sky-300">{index + 1}.</span>
+                  {part.title}
+                </p>
+                <p className="text-pretty text-sm leading-relaxed text-slate-400">{part.body}</p>
+              </li>
+            ))}
+          </ol>
+          <p className="max-w-prose text-sm text-slate-400">
+            The coach teaches and gives feedback, but the ideas and the words stay yours. It
+            won&apos;t write your paper.
           </p>
-        ) : null}
-        {authError ? (
-          <p
-            role="alert"
-            className="mb-6 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200"
-          >
-            {authError}
-          </p>
-        ) : null}
-        <section className="space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold">Your research projects</h2>
-            <p className="text-sm text-muted-foreground">
-              {!me?.user
-                ? "Sign in to create a project."
-                : isLoadingProjects
-                  ? "Loading projects…"
-                  : projects.length === 0
-                    ? "No projects yet — start one to enter Orient."
-                    : `${projects.length} project${projects.length === 1 ? "" : "s"}`}
-            </p>
-          </div>
-
-          {loadError ? (
-            <Card className="border-destructive/50">
-              <CardContent className="pt-6">
-                <p className="text-sm text-destructive">{loadError}</p>
-              </CardContent>
-            </Card>
-          ) : null}
-
-          {me?.user && projects.length > 0 ? (
-            <ItemList
-              items={projects}
-              onOpenProject={(id) => router.push(`/projects/${id}`)}
-              onDeleteProject={(id) => void handleDelete(id)}
-            />
-          ) : null}
         </section>
       </main>
 
       <AuthModal
-        open={authOpen}
-        onOpenChange={setAuthOpen}
+        open={auth.open}
+        defaultMode={auth.mode}
+        onOpenChange={(open) => setAuth((current) => ({ ...current, open }))}
         onAuthed={handleAuthed}
       />
-      <NewProjectModal
-        open={newProjectOpen}
-        onOpenChange={setNewProjectOpen}
-        onCreated={(project) => {
-          setProjects((current) => [project, ...current]);
-          router.push(`/projects/${project.id}`);
-        }}
-      />
+      <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete this project?</DialogTitle>
+            <DialogDescription>
+              &ldquo;{deleting?.project.name}&rdquo;, its chat, and its saved papers will be gone
+              for good.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:space-x-0">
+            <Button variant="outline" onClick={() => setDeleting(null)}>
+              Keep it
+            </Button>
+            <Button variant="destructive" onClick={() => deleting && void handleDelete(deleting)}>
+              Delete project
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+function ProjectRow({ item, onDelete }: { item: Item; onDelete: () => void }) {
+  const { project, steps } = item;
+  const done = steps.filter((step) => step.done).length;
+  const next = steps.find((step) => step.id === currentStep(steps));
+  return (
+    <li className="flex items-center gap-2 pr-2 transition-colors hover:bg-slate-800/40">
+      <Link
+        href={`/projects/${project.id}`}
+        className="min-w-0 flex-1 space-y-2 px-4 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <span className="block truncate font-medium">{project.name}</span>
+        <span className="flex items-center gap-3 text-sm text-slate-400">
+          <span
+            className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-slate-800"
+            aria-hidden
+          >
+            <span
+              className="block h-full rounded-full bg-sky-400"
+              style={{ width: `${(done / steps.length) * 100}%` }}
+            />
+          </span>
+          <span className="truncate">
+            {done === steps.length ? "All done" : `Next: ${next?.title ?? ""}`}
+          </span>
+        </span>
+      </Link>
+      <Button variant="ghost" size="icon" aria-label={`Delete ${project.name}`} onClick={onDelete}>
+        <Trash2 className="text-slate-400" aria-hidden />
+      </Button>
+    </li>
   );
 }

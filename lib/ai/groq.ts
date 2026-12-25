@@ -8,9 +8,18 @@ import type { FunctionDeclaration } from "@google/genai";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 
-export const DEFAULT_GROQ_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"];
+/** Each model has its own free-tier limits, so more models = more headroom. */
+export const DEFAULT_GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b",
+];
+/** Good enough for short rewrites; saves the big model for teaching. */
+const LIGHT_MODEL = "openai/gpt-oss-20b";
 
 const FIRST_TOKEN_TIMEOUT_MS = 12_000;
+/** If every model is briefly rate limited, waiting this long beats giving up. */
+const MAX_WAIT_MS = 12_000;
 const UNHEALTHY_FOR_MS = 2 * 60_000;
 
 const globalForGroq = globalThis as typeof globalThis & {
@@ -54,6 +63,38 @@ function markUnhealthy(model: string, error?: unknown) {
       ? 20_000
       : UNHEALTHY_FOR_MS;
   unhealthy().set(model, Date.now() + waitMs);
+}
+
+/**
+ * Tries each model in turn. If all are rate limited but one frees up soon,
+ * waits for it and tries once more.
+ */
+async function firstThatWorks<T>(
+  models: () => string[],
+  run: (model: string) => Promise<T>,
+): Promise<T> {
+  let lastError: unknown = null;
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (const model of models()) {
+      const startedAt = Date.now();
+      try {
+        return await run(model);
+      } catch (error) {
+        lastError = error;
+        console.warn(
+          `[groq] ${model} failed after ${Date.now() - startedAt}ms: ${
+            error instanceof Error ? error.message.slice(0, 160) : String(error)
+          }`,
+        );
+        if (!(error instanceof SyntaxError)) markUnhealthy(model, error);
+      }
+    }
+    const soonest =
+      Math.min(...models().map((m) => unhealthy().get(m) ?? 0)) - Date.now();
+    if (pass > 0 || soonest > MAX_WAIT_MS) break;
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, soonest)));
+  }
+  throw new GroqUnavailableError(lastError);
 }
 
 export type GroqToolCall = {
@@ -119,7 +160,7 @@ async function open(
     signal,
   });
   if (!response.ok) {
-    const detail = (await response.text().catch(() => "")).slice(0, 200);
+    const detail = (await response.text().catch(() => "")).slice(0, 700);
     throw new Error(`Groq ${response.status}: ${detail}`);
   }
   return response;
@@ -136,15 +177,15 @@ export async function streamGroq(params: {
   /** Continue on this model only (mid tool loop). */
   model?: string;
 }): Promise<{ model: string; events: AsyncGenerator<GroqStreamEvent> }> {
-  let lastError: unknown = null;
   // Prefer the model already used this turn, but any Groq model can take
-  // over (no thought signatures, unlike Gemini). Free tier limits are per
-  // model, so switching after a 429 usually succeeds immediately.
-  const chain = groqModelChain();
-  const models = params.model
-    ? [params.model, ...chain.filter((m) => m !== params.model)]
-    : chain;
-  for (const model of models) {
+  // over (no thought signatures, unlike Gemini).
+  const models = () => {
+    const chain = groqModelChain();
+    return params.model
+      ? [params.model, ...chain.filter((m) => m !== params.model)]
+      : chain;
+  };
+  return firstThatWorks(models, async (model) => {
     const abort = new AbortController();
     const startedAt = Date.now();
     const timer = setTimeout(
@@ -158,28 +199,19 @@ export async function streamGroq(params: {
           messages: params.messages,
           stream: true,
           // Free-tier limits count reserved output tokens; keep this modest.
-          max_completion_tokens: params.maxTokens ?? 4096,
+          max_completion_tokens: params.maxTokens ?? 2500,
           ...(params.tools?.length
             ? { tools: params.tools, tool_choice: "auto" }
             : {}),
         },
         abort.signal,
       );
-      clearTimeout(timer);
       console.info(`[groq] ${model} connected in ${Date.now() - startedAt}ms`);
       return { model, events: readStream(response) };
-    } catch (error) {
+    } finally {
       clearTimeout(timer);
-      lastError = error;
-      console.warn(
-        `[groq] ${model} failed after ${Date.now() - startedAt}ms: ${
-          error instanceof Error ? error.message.slice(0, 160) : String(error)
-        }`,
-      );
-      markUnhealthy(model, error);
     }
-  }
-  throw new GroqUnavailableError(lastError);
+  });
 }
 
 async function* readStream(response: Response): AsyncGenerator<GroqStreamEvent> {
@@ -231,47 +263,39 @@ async function* readStream(response: Response): AsyncGenerator<GroqStreamEvent> 
   yield { type: "done", toolCalls: calls.filter(Boolean), content };
 }
 
-/** One non-streamed JSON completion (comprehension check, summaries). */
+/** One non-streamed JSON completion (lessons, quiz, paper explanations). */
 export async function groqJson(params: {
   system: string;
   user: string;
   maxTokens?: number;
+  /** Short, simple rewrites: start with the smaller model. */
+  light?: boolean;
 }): Promise<unknown> {
-  let lastError: unknown = null;
-  for (const model of groqModelChain()) {
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(new Error("timed out")), 30_000);
-    try {
-      const response = await open(
-        model,
-        {
-          messages: [
-            { role: "system", content: params.system },
-            { role: "user", content: params.user },
-          ],
-          response_format: { type: "json_object" },
-          max_completion_tokens: params.maxTokens ?? 4096,
-        },
-        abort.signal,
-      );
-      const body = (await response.json()) as {
-        choices?: { message?: { content?: string } }[];
-      };
-      const text = body.choices?.[0]?.message?.content ?? "";
-      return JSON.parse(text);
-    } catch (error) {
-      lastError = error;
-      console.warn(
-        `[groq] ${model} JSON failed: ${
-          error instanceof Error ? error.message.slice(0, 160) : String(error)
-        }`,
-      );
-      if (!(error instanceof SyntaxError)) markUnhealthy(model, error);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  throw new GroqUnavailableError(lastError);
+  const models = () => {
+    const chain = groqModelChain();
+    const ready = (unhealthy().get(LIGHT_MODEL) ?? 0) < Date.now();
+    return params.light && ready
+      ? [LIGHT_MODEL, ...chain.filter((m) => m !== LIGHT_MODEL)]
+      : chain;
+  };
+  return firstThatWorks(models, async (model) => {
+    const response = await open(
+      model,
+      {
+        messages: [
+          { role: "system", content: params.system },
+          { role: "user", content: params.user },
+        ],
+        response_format: { type: "json_object" },
+        max_completion_tokens: params.maxTokens ?? 3000,
+      },
+      AbortSignal.timeout(20_000),
+    );
+    const body = (await response.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    return JSON.parse(body.choices?.[0]?.message?.content ?? "") as unknown;
+  });
 }
 
 /** Plain text completion (rolling summary). */

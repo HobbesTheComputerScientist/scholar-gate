@@ -1,305 +1,504 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, Check, Lock, MessageCircle, PencilLine } from "lucide-react";
 import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { ChatPanel, streamChat } from "@/src/components/chat-panel";
-import { LogoMark } from "@/src/components/logo";
-import { PhaseStepper } from "@/src/components/phase-stepper";
-import { ProjectBrain } from "@/src/components/project-brain";
-import {
-  PHASE_LABELS,
-  type ChatMessage,
-  type Paper,
-  type Project,
-  type ProjectState,
-  type ProposedPatch,
-  type Summary,
+import { api, messageOf } from "@/lib/client/api";
+import { streamChat } from "@/lib/client/stream-chat";
+import type {
+  ChatMessage,
+  Decision,
+  Paper,
+  Project,
+  ProposedPatch,
 } from "@/lib/db/types";
+import { STEP_IDS, currentStep, getSteps, type Step, type StepId } from "@/lib/phases/steps";
+import { cn } from "@/lib/utils";
+import { CoachPanel } from "@/src/components/coach-panel";
+import { IdeasStep } from "@/src/components/steps/ideas-step";
+import { LearnStep } from "@/src/components/steps/learn-step";
+import { PapersStep } from "@/src/components/steps/papers-step";
+import { PlanStep } from "@/src/components/steps/plan-step";
+import { QuestionStep } from "@/src/components/steps/question-step";
+import { QuizStep } from "@/src/components/steps/quiz-step";
+import { TopicStep } from "@/src/components/steps/topic-step";
+import { ErrorNote, StepIntro, Working } from "@/src/components/ui-bits";
+import {
+  WorkspaceProvider,
+  type StateEdit,
+  type Workspace,
+} from "@/src/components/workspace-context";
 
-type WorkspacePayload = {
+type Payload = {
   project: Project;
   papers: Paper[];
-  decisions: { id: string }[];
+  decisions: Decision[];
   messages: ChatMessage[];
   patches: ProposedPatch[];
-  latestSummary: Summary | null;
-  error?: string;
 };
 
+const STEP_VIEWS: Record<StepId, () => React.ReactNode> = {
+  topic: TopicStep,
+  learn: LearnStep,
+  ideas: IdeasStep,
+  quiz: QuizStep,
+  papers: PapersStep,
+  question: QuestionStep,
+  plan: PlanStep,
+};
+
+const PROFILE_LABELS: Record<string, string> = {
+  interest: "your topic",
+  background: "what you know",
+  experienceLevel: "your experience",
+  constraints: "your limits",
+};
+
+const isStep = (value: string | null): value is StepId =>
+  STEP_IDS.includes(value as StepId);
+
 export function WorkspaceShell({ projectId }: { projectId: string }) {
-  const [payload, setPayload] = useState<WorkspacePayload | null>(null);
+  const [data, setData] = useState<Payload | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
+  const [step, setStep] = useState<StepId | null>(null);
+  const [view, setView] = useState<"step" | "coach">("step");
   const [sending, setSending] = useState(false);
-  const [advancing, setAdvancing] = useState(false);
+  const [notices, setNotices] = useState<string[]>([]);
   const [busyPatchId, setBusyPatchId] = useState<string | null>(null);
-  const [chatNotices, setChatNotices] = useState<string[]>([]);
+  const main = useRef<HTMLElement>(null);
+  const saves = useRef(0);
 
   const load = useCallback(async () => {
-    const response = await fetch(`/api/projects/${projectId}`);
-    const body = (await response.json()) as WorkspacePayload;
-    if (!response.ok) {
-      setError(body.error ?? "Could not load project.");
-      return;
-    }
-    setPayload(body);
-    setError(null);
+    const next = await api<Payload>(`/api/projects/${projectId}`);
+    setData(next);
+    return next;
   }, [projectId]);
 
   useEffect(() => {
     void (async () => {
-      await load();
+      try {
+        const next = await load();
+        const steps = getSteps(next.project.state, next.papers, next.decisions.length);
+        const wanted = new URL(window.location.href).searchParams.get("step");
+        setStep(isStep(wanted) ? wanted : currentStep(steps));
+      } catch (firstError) {
+        setLoadError(messageOf(firstError));
+      }
     })();
   }, [load]);
 
-  async function handleSend(message: string) {
-    if (!payload) {
-      return;
-    }
-    const optimistic: ChatMessage = {
-      id: `local-${Date.now()}`,
-      userId: payload.project.userId,
-      projectId,
-      role: "user",
-      content: message,
-      createdAt: new Date().toISOString(),
-    };
-    const assistantId = `local-a-${Date.now()}`;
-    setPayload({
-      ...payload,
-      messages: [
-        ...payload.messages,
-        optimistic,
-        {
-          id: assistantId,
-          userId: payload.project.userId,
-          projectId,
-          role: "assistant",
-          content: "",
-          createdAt: new Date().toISOString(),
-        },
-      ],
-    });
-    setSending(true);
-    setChatNotices([]);
-    let streamError: string | null = null;
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-md space-y-4 px-4 py-20">
+        <h1 className="text-xl font-semibold">We couldn&apos;t open this project</h1>
+        <ErrorNote>{loadError}</ErrorNote>
+        <Button asChild>
+          <Link href="/">Back to your projects</Link>
+        </Button>
+      </div>
+    );
+  }
+  if (!data || !step) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center text-slate-300">
+        <Working>Opening your project</Working>
+      </div>
+    );
+  }
+
+  const { project, papers, decisions, messages, patches } = data;
+  const steps = getSteps(project.state, papers, decisions.length);
+  const active = steps.find((row) => row.id === step)!;
+
+  function goTo(next: StepId) {
+    setStep(next);
+    setView("step");
+    const url = new URL(window.location.href);
+    url.searchParams.set("step", next);
+    window.history.replaceState(null, "", url);
+    main.current?.scrollTo({ top: 0 });
+  }
+
+  async function reload() {
     try {
-      await streamChat(projectId, message, (event) => {
-        if (event.type === "error") {
-          streamError = event.message ?? "The coach could not answer.";
-          setChatNotices((current) => [
-            ...current,
-            "The coach ran into a problem answering. Please try again in a moment.",
-          ]);
-        }
-        if (event.type === "notice" && event.message) {
-          setChatNotices((current) => [...current, event.message!]);
-        }
-        if (event.type === "profile" && event.fields?.length) {
-          const labels: Record<string, string> = {
-            interest: "topic",
-            background: "background",
-            experienceLevel: "experience level",
-            constraints: "constraints",
-          };
-          setChatNotices((current) => [
-            ...current,
-            `Coach updated your profile: ${event.fields!
-              .map((field) => labels[field] ?? field)
-              .join(", ")}.`,
-          ]);
-        }
-        if (event.type === "text" && event.delta) {
-          setPayload((current) => {
-            if (!current) return current;
-            return {
-              ...current,
-              messages: current.messages.map((row) =>
-                row.id === assistantId
-                  ? { ...row, content: row.content + event.delta }
-                  : row,
-              ),
-            };
-          });
-        }
-        if (event.type === "patch" && event.patch) {
-          setPayload((current) =>
-            current
-              ? { ...current, patches: [...current.patches, event.patch!] }
-              : current,
-          );
-        }
-      });
-      if (streamError) {
-        console.error("[chat]", streamError);
-      }
-      // Always resync: the server saves partial replies, papers, and profile.
       await load();
-    } catch (sendError) {
-      const text =
-        sendError instanceof Error ? sendError.message : "Chat failed.";
-      // Show the failure in the coach bubble instead of leaving it blank.
-      setPayload((current) =>
+    } catch (reloadError) {
+      setError(messageOf(reloadError));
+    }
+  }
+
+  async function save(edit: StateEdit) {
+    const ticket = ++saves.current;
+    setSaving("saving");
+    setError(null);
+    // Show the change right away; the server's copy replaces it below.
+    setData((current) => {
+      if (!current) return current;
+      const { understoodConcepts, ...fields } = edit;
+      const state = { ...current.project.state, ...fields };
+      if (understoodConcepts) {
+        state.keyConcepts = state.keyConcepts.map((concept) => ({
+          ...concept,
+          understood: understoodConcepts.includes(concept.id),
+        }));
+      }
+      return { ...current, project: { ...current.project, state } };
+    });
+    try {
+      const body = await api<{ project: Project }>(`/api/projects/${projectId}`, {
+        method: "PATCH",
+        body: edit,
+      });
+      if (ticket === saves.current) {
+        setData((current) => (current ? { ...current, project: body.project } : current));
+        setSaving("saved");
+      }
+    } catch (saveError) {
+      setSaving("idle");
+      setError(`That change wasn't saved. ${messageOf(saveError)}`);
+    }
+  }
+
+  async function savePaperById(openAlexId: string) {
+    await api("/api/papers", { body: { projectId, openAlexId } });
+    await reload();
+  }
+
+  async function send(message: string) {
+    if (sending) return;
+    const now = new Date().toISOString();
+    const row = (id: string, role: "user" | "assistant", content: string): ChatMessage => ({
+      id,
+      userId: project.userId,
+      projectId,
+      role,
+      content,
+      createdAt: now,
+    });
+    const replyId = `reply-${now}`;
+    setSending(true);
+    setNotices([]);
+    setData((current) =>
+      current
+        ? {
+            ...current,
+            messages: [
+              ...current.messages,
+              row(`mine-${now}`, "user", message),
+              row(replyId, "assistant", ""),
+            ],
+          }
+        : current,
+    );
+    const addToReply = (text: string) =>
+      setData((current) =>
         current
           ? {
               ...current,
-              messages: current.messages.map((row) =>
-                row.id === assistantId && !row.content
-                  ? { ...row, content: `_The coach couldn't answer: ${text} Please try again._` }
-                  : row,
+              messages: current.messages.map((item) =>
+                item.id === replyId ? { ...item, content: item.content + text } : item,
               ),
             }
           : current,
       );
+
+    let gotText = false;
+    try {
+      await streamChat(projectId, message, (event) => {
+        if (event.type === "text" && event.delta) {
+          gotText = true;
+          addToReply(event.delta);
+        } else if (event.type === "notice" && event.message) {
+          setNotices((current) => [...current, event.message!]);
+        } else if (event.type === "profile" && event.fields?.length) {
+          const what = event.fields.map((field) => PROFILE_LABELS[field] ?? field).join(" and ");
+          setNotices((current) => [...current, `I updated ${what} for you.`]);
+        } else if (event.type === "error") {
+          console.error("[chat]", event.message);
+          if (!gotText) addToReply("Sorry, I couldn't answer that. Please try again in a minute.");
+        }
+      });
+      // The server has the final reply, suggestions, and any profile changes.
+      if (gotText) await reload();
+    } catch (sendError) {
+      if (!gotText) addToReply(`Sorry, that didn't go through. ${messageOf(sendError)}`);
     } finally {
       setSending(false);
     }
   }
 
-  async function saveState(patch: Partial<ProjectState>) {
-    const response = await fetch(`/api/projects/${projectId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    const body = (await response.json()) as { error?: string };
-    if (!response.ok) {
-      throw new Error(body.error ?? "Could not save.");
-    }
-    await load();
-  }
-
-  async function resolvePatch(
-    id: string,
-    action: "accepted" | "rejected",
-  ) {
+  async function resolve(id: string, action: "accepted" | "rejected") {
     setBusyPatchId(id);
+    setError(null);
     try {
-      const response = await fetch(`/api/patches/${id}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
-      });
-      const body = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        throw new Error(body.error ?? "Could not update patch.");
-      }
-      await load();
+      await api(`/api/patches/${id}`, { body: { action } });
+      await reload();
     } catch (patchError) {
-      setError(
-        patchError instanceof Error ? patchError.message : "Patch failed.",
-      );
+      setError(messageOf(patchError));
     } finally {
       setBusyPatchId(null);
     }
   }
 
-  async function advance() {
-    setAdvancing(true);
-    try {
-      const response = await fetch(`/api/projects/${projectId}/advance`, {
-        method: "POST",
-      });
-      const body = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        throw new Error(body.error ?? "Cannot advance yet.");
-      }
-      await load();
-    } catch (advanceError) {
-      setError(
-        advanceError instanceof Error
-          ? advanceError.message
-          : "Cannot advance yet.",
-      );
-    } finally {
-      setAdvancing(false);
-    }
-  }
-
-  if (error && !payload) {
-    return (
-      <div className="p-8">
-        <p className="text-sm text-destructive">{error}</p>
-        <Button asChild className="mt-4" variant="outline">
-          <Link href="/">Back to projects</Link>
-        </Button>
-      </div>
-    );
-  }
-
-  if (!payload) {
-    return <p className="p-8 text-sm text-muted-foreground">Loading workspace…</p>;
-  }
-
-  const { project, papers, messages, patches, latestSummary, decisions } =
-    payload;
+  const workspace: Workspace = {
+    project,
+    papers,
+    decisions,
+    steps,
+    save,
+    reload,
+    goTo,
+    ask: (message) => {
+      setView("coach");
+      void send(message);
+    },
+    coachBusy: sending,
+    savePaperById,
+  };
+  const StepView = STEP_VIEWS[step];
 
   return (
-    <div className="flex min-h-full flex-col bg-slate-950 lg:h-dvh lg:min-h-0">
-      <header className="border-b border-slate-800 bg-slate-950/90 backdrop-blur">
-        <div className="flex items-center justify-between gap-4 px-4 py-3">
-          <div>
-            <Button asChild variant="ghost" size="sm" className="-ml-2 mb-1">
-              <Link href="/">All projects</Link>
-            </Button>
-            <div className="flex items-center gap-2.5">
-              <LogoMark className="size-7" />
-              <div>
-                <h1 className="text-lg font-semibold leading-tight tracking-tight">
-                  {project.name}
-                </h1>
-                <p className="text-xs text-slate-400">Research Coach</p>
-              </div>
-            </div>
-          </div>
-          <span
-            className={
-              project.state.phase === "orient"
-                ? "rounded-full border border-sky-400/40 bg-sky-400/10 px-3 py-1 text-xs font-medium text-sky-300"
-                : "rounded-full border border-indigo-500/40 bg-indigo-500/15 px-3 py-1 text-xs font-medium text-indigo-200"
-            }
+    <WorkspaceProvider value={workspace}>
+      <div className="flex h-dvh flex-col print:block print:h-auto">
+        <header className="flex items-center gap-3 border-b border-slate-800 px-3 py-2 print:hidden">
+          <Button asChild variant="ghost" size="icon" aria-label="Back to your projects">
+            <Link href="/">
+              <ArrowLeft aria-hidden />
+            </Link>
+          </Button>
+          <h1 className="min-w-0 flex-1 truncate font-semibold">{project.name}</h1>
+          <p className="shrink-0 text-sm text-slate-400" role="status">
+            {saving === "saving" ? "Saving" : saving === "saved" ? "Saved" : ""}
+          </p>
+        </header>
+
+        <StepPills steps={steps} active={step} onSelect={goTo} />
+
+        <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[250px_minmax(0,1fr)_420px] print:block">
+          <StepSidebar steps={steps} active={step} onSelect={goTo} />
+
+          <main
+            ref={main}
+            className={cn(
+              "min-h-0 overflow-y-auto lg:block print:block print:overflow-visible",
+              view === "coach" && "hidden",
+            )}
           >
-            {PHASE_LABELS[project.state.phase]}
-          </span>
+            <div className="mx-auto max-w-2xl space-y-8 px-4 py-8 sm:px-8 sm:py-10 print:max-w-none print:p-0">
+              {error ? <ErrorNote className="print:hidden">{error}</ErrorNote> : null}
+              {active.locked ? (
+                <LockedStep steps={steps} onSelect={goTo} />
+              ) : (
+                <>
+                  <StepView key={step} />
+                  <NextStep steps={steps} active={active} onSelect={goTo} />
+                </>
+              )}
+            </div>
+          </main>
+
+          <aside
+            aria-label="Coach"
+            className={cn(
+              "min-h-0 border-slate-800 bg-slate-900/50 lg:block lg:border-l print:hidden",
+              view === "step" && "hidden",
+            )}
+          >
+            <CoachPanel
+              topic={project.state.interest}
+              step={step}
+              messages={messages}
+              patches={patches}
+              busyPatchId={busyPatchId}
+              notices={notices}
+              sending={sending}
+              visible={view === "coach"}
+              onSend={(message) => void send(message)}
+              onResolve={(id, action) => void resolve(id, action)}
+            />
+          </aside>
         </div>
-        {error ? (
-          <p className="border-t px-4 py-2 text-xs text-destructive">{error}</p>
-        ) : null}
-      </header>
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-[264px_minmax(0,1fr)_360px]">
-        <aside className="rounded-xl border border-slate-800 bg-slate-900 p-4 lg:min-h-0 lg:overflow-y-auto">
-          <PhaseStepper
-            project={project}
-            papers={papers}
-            decisionCount={decisions.length}
-            onAdvance={() => void advance()}
-            advancing={advancing}
-            onCheckPassed={() => void load()}
-          />
-        </aside>
-        <section className="h-[70dvh] rounded-xl border border-slate-800 bg-slate-900 p-4 lg:h-auto lg:min-h-0">
-          <ChatPanel
-            topic={project.state.interest}
-            messages={messages}
-            sending={sending}
-            notices={chatNotices}
-            onSend={handleSend}
-          />
-        </section>
-        <aside className="rounded-xl border border-slate-800 bg-slate-900 p-3 lg:min-h-0 lg:overflow-hidden">
-          <ProjectBrain
-            project={project}
-            papers={papers}
-            patches={patches}
-            latestSummary={latestSummary?.content ?? null}
-            busyPatchId={busyPatchId}
-            onSaveState={saveState}
-            onResolvePatch={(id, action) => void resolvePatch(id, action)}
-            onPaperSaved={() => void load()}
-          />
-        </aside>
+
+        <nav className="grid grid-cols-2 border-t border-slate-800 lg:hidden print:hidden" aria-label="View">
+          {(
+            [
+              ["step", "Your step", PencilLine],
+              ["coach", "Coach", MessageCircle],
+            ] as const
+          ).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={view === id}
+              onClick={() => setView(id)}
+              className={cn(
+                "flex min-h-14 items-center justify-center gap-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                view === id ? "text-sky-300" : "text-slate-400",
+              )}
+            >
+              <Icon className="size-5" aria-hidden />
+              {label}
+              {id === "coach" && patches.length > 0 ? (
+                <span className="rounded-full bg-indigo-500 px-1.5 text-xs text-white">
+                  {patches.length}
+                  <span className="sr-only"> suggestions</span>
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
       </div>
+    </WorkspaceProvider>
+  );
+}
+
+type NavProps = { steps: Step[]; active: StepId; onSelect: (step: StepId) => void };
+
+function StepMark({ step, number, active }: { step: Step; number: number; active: boolean }) {
+  return (
+    <span
+      className={cn(
+        "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+        step.done
+          ? "bg-sky-400 text-slate-950"
+          : active
+            ? "border-2 border-sky-400 text-sky-200"
+            : "border border-slate-600 text-slate-400",
+      )}
+    >
+      {step.done ? (
+        <Check className="size-3.5" strokeWidth={3} aria-label="Done" />
+      ) : step.locked ? (
+        <Lock className="size-3" aria-label="Locked" />
+      ) : (
+        number
+      )}
+    </span>
+  );
+}
+
+function StepSidebar({ steps, active, onSelect }: NavProps) {
+  return (
+    <nav
+      aria-label="Steps"
+      className="hidden min-h-0 space-y-6 overflow-y-auto border-r border-slate-800 px-3 py-6 xl:block print:hidden"
+    >
+      {([1, 2] as const).map((part) => (
+        <div key={part} className="space-y-1">
+          <p className="px-3 pb-1 text-sm text-slate-400">
+            {part === 1 ? "Part 1: Get to know it" : "Part 2: Find your question"}
+          </p>
+          {steps.map((step, index) =>
+            step.part === part ? (
+              <button
+                key={step.id}
+                type="button"
+                aria-current={step.id === active ? "step" : undefined}
+                onClick={() => onSelect(step.id)}
+                className={cn(
+                  "flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  step.id === active ? "bg-slate-800/70" : "hover:bg-slate-900",
+                )}
+              >
+                <StepMark step={step} number={index + 1} active={step.id === active} />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium leading-6">{step.title}</span>
+                  <span className="block text-[13px] text-slate-400">{step.goal}</span>
+                </span>
+              </button>
+            ) : null,
+          )}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function StepPills({ steps, active, onSelect }: NavProps) {
+  const current = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    current.current?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [active]);
+  return (
+    <nav
+      aria-label="Steps"
+      className="flex gap-1 overflow-x-auto border-b border-slate-800 px-2 py-2 [scrollbar-width:none] xl:hidden print:hidden"
+    >
+      {steps.map((step, index) => (
+        <button
+          key={step.id}
+          ref={step.id === active ? current : undefined}
+          type="button"
+          aria-current={step.id === active ? "step" : undefined}
+          onClick={() => onSelect(step.id)}
+          className={cn(
+            "flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            step.id === active ? "bg-slate-800/70 font-medium" : "text-slate-300",
+          )}
+        >
+          <StepMark step={step} number={index + 1} active={step.id === active} />
+          {step.title}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/** Steps that already end in their own "next" button. */
+const OWN_NEXT: StepId[] = ["learn", "quiz", "papers", "question", "plan"];
+
+function NextStep({
+  steps,
+  active,
+  onSelect,
+}: {
+  steps: Step[];
+  active: Step;
+  onSelect: (step: StepId) => void;
+}) {
+  if (OWN_NEXT.includes(active.id)) return null;
+  const next = steps[steps.indexOf(active) + 1];
+  return (
+    <footer className="space-y-3 border-t border-slate-800 pt-6">
+      {active.done ? (
+        <Button size="lg" onClick={() => onSelect(next.id)}>
+          Next: {next.title.toLowerCase()}
+        </Button>
+      ) : (
+        <div className="space-y-2 text-sm text-slate-300">
+          <p>Before you move on:</p>
+          <ul className="list-disc space-y-1 pl-5">
+            {active.missing.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </footer>
+  );
+}
+
+function LockedStep({ steps, onSelect }: { steps: Step[]; onSelect: (step: StepId) => void }) {
+  const todo = steps.filter((step) => step.part === 1 && !step.done && step.id !== "learn");
+  return (
+    <div className="space-y-6">
+      <StepIntro title="Finish Part 1 first">
+        Knowing the basics makes real research papers much easier to read. You have{" "}
+        {todo.length === 1 ? "one thing" : `${todo.length} things`} left:
+      </StepIntro>
+      <ul className="space-y-2">
+        {todo.map((step) => (
+          <li key={step.id}>
+            <Button variant="outline" onClick={() => onSelect(step.id)}>
+              {step.title}
+            </Button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

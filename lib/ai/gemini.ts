@@ -18,14 +18,14 @@ export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 export const DEFAULT_GEMINI_SUMMARY_MODEL = "gemini-3.5-flash-lite";
 
 const FALLBACK_MODELS = [
+  "gemini-3.5-flash-lite", // answers fast even when the others are busy
   "gemini-3.7-flash",
   "gemini-3.6-flash",
   "gemini-3.5-flash",
-  "gemini-3.5-flash-lite",
 ];
 
 /** How long one model gets to produce its first chunk / full JSON reply. */
-const FIRST_CHUNK_TIMEOUT_MS = 15_000;
+const FIRST_CHUNK_TIMEOUT_MS = 8_000;
 const UNHEALTHY_FOR_MS = 2 * 60_000;
 
 const globalForGemini = globalThis as typeof globalThis & {

@@ -1,3 +1,4 @@
+import { nameAfterEdit } from "@/lib/db/project-name";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { parseProjectState } from "@/lib/db/schema";
@@ -187,16 +188,28 @@ export function createSupabaseRepo(client: SupabaseClient): DbRepo {
       return mapProject(data as Record<string, unknown>);
     },
 
-    async updateProjectState(userId, projectId, state) {
-      const { data, error } = await client
-        .from("projects")
-        .update({ state })
-        .eq("user_id", userId)
-        .eq("id", projectId)
-        .select()
-        .single();
-      throwIfError(error);
-      return mapProject(data as Record<string, unknown>);
+    async mutateProjectState(userId, projectId, edit) {
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const project = await this.getProject(userId, projectId);
+        if (!project) throw new Error("Project not found.");
+        const state = edit(project.state);
+        // Save only if nobody else saved since we read it; else try again.
+        const { data, error } = await client
+          .from("projects")
+          .update({
+            name: nameAfterEdit(project, state),
+            state,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("user_id", userId)
+          .eq("id", projectId)
+          .eq("updated_at", project.updatedAt)
+          .select()
+          .maybeSingle();
+        throwIfError(error);
+        if (data) return mapProject(data as Record<string, unknown>);
+      }
+      throw new Error("Could not save your change. Please try again.");
     },
 
     async deleteProject(userId, projectId) {
@@ -254,6 +267,15 @@ export function createSupabaseRepo(client: SupabaseClient): DbRepo {
         .single();
       throwIfError(error);
       return mapPaper(data as Record<string, unknown>);
+    },
+
+    async deletePaper(userId, paperId) {
+      const { error } = await client
+        .from("papers")
+        .delete()
+        .eq("user_id", userId)
+        .eq("id", paperId);
+      throwIfError(error);
     },
 
     async listOrientChecks(userId, projectId) {

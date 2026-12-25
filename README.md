@@ -1,30 +1,22 @@
 # Research Coach
 
-An AI coach that helps undergraduates **start** a research project in any
-field: learn the subject, read real papers, and land on a research question
-they can defend. It teaches and critiques; it never writes the paper.
+A friendly AI coach that helps high school and early college students turn
+"I wonder…" into a research question of their own, backed by real papers. It
+teaches and gives feedback; it never writes the paper.
 
 ## What it does
 
-- **Phase 1: Orient.** The coach teaches the topic in depth (intuition,
-  mechanism, worked example, misconceptions, self-check), recommends real
-  papers from OpenAlex, and fills in the student's profile as they talk.
-  A comprehension check with AI-written subject questions and graded
-  feedback gates Phase 2.
-- **Phase 2: Find your question.** Search papers (general, foundational,
-  counter-evidence), tag each one's stance, find gaps, and commit to one
-  question with a novelty claim.
-- **Project Brain.** Structured project state is the source of truth, not
-  chat history. Every model call is rebuilt from it. Research-progress
-  changes from the coach arrive as cards the student accepts or rejects.
+| Part 1: Get to know your topic | Part 2: Find your question |
+| --- | --- |
+| **Your topic**: say what you're curious about, get help narrowing it | **Find papers**: search OpenAlex, get any abstract explained simply, save three |
+| **Learn the basics**: a five-idea lesson written for your topic | **Your question**: test it, name the gap, say why you picked it |
+| **Question ideas**: write two, with fill-in-the-blank starters | **Your plan**: print, copy, or download it with real references |
+| **Quick quiz**: 3 multiple choice + 2 short answers, unlimited retries | |
 
-## Stack
+A coach sits beside every step. It knows the whole project because every
+reply is built from saved project data, not from chat history.
 
-Next.js 16 (App Router) · TypeScript · Tailwind v4 + shadcn/ui · Supabase
-(auth, Postgres, RLS) · Groq and Gemini for the coach · OpenAlex for papers ·
-zod · Vitest.
-
-## Run it locally
+## Run it
 
 ```bash
 npm install
@@ -36,17 +28,28 @@ Every key is optional:
 
 | Set | You get |
 | --- | --- |
-| nothing | local accounts, in-memory data, a built-in heuristic coach |
-| `GROQ_API_KEY` and/or `GEMINI_API_KEY` | the real AI coach (Groq first, Gemini fallback) |
-| `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase sign-in and Postgres storage |
+| nothing | guest mode, projects saved in `.data/`, short built-in coach replies |
+| `GROQ_API_KEY` and/or `GEMINI_API_KEY` | the real AI coach, lessons, and quiz (Groq first, Gemini fallback) |
+| `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` | accounts and cloud storage |
 
-### Supabase
+Groq's free tier limits each model per minute and per day. The app spreads
+work over three models and waits out short limits, but heavy use can still
+get "The AI is busy".
 
-New database: run `supabase/migrations/0001_init.sql` in the SQL editor.
-Existing database from an older schema: run
-`supabase/migrations/0003_reconcile_live_schema.sql` (idempotent;
-`supabase/diagnose_schema.sql` shows what is missing). Until the schema
-matches, the app keeps project data in server memory and says so on screen.
+## Where projects are saved
+
+| Situation | Storage |
+| --- | --- |
+| Guest, or no Supabase keys | `.data/store.json` on the machine running the app |
+| Signed in, database has the original schema | Supabase, whole project in `projects.state` |
+| Signed in, after running migration `0003` | Supabase, one table per kind of data |
+
+The app picks the right one by itself. Guest projects move into the account
+when the student signs in. `0003_reconcile_live_schema.sql` is optional, safe
+to run twice, and unpacks existing projects into the tables. A brand-new
+database needs only `0001_init.sql`.
+
+Guest mode is off on Vercel, where files do not persist.
 
 ## Scripts
 
@@ -59,5 +62,5 @@ npm run build   # production build
 
 ## Docs
 
-- `docs/PRODUCT.md`: product spec (phases, gates, data model)
+- `docs/PRODUCT.md`: product spec
 - `CLAUDE.md`: architecture and conventions for contributors and AI agents

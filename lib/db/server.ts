@@ -1,20 +1,21 @@
-import { memoryRepo } from "@/lib/db/memory-repo";
+import { createDocRepo, withOverflow } from "@/lib/db/doc-repo";
+import { localBackend } from "@/lib/db/local-store";
 import { isSupabaseConfigured, type DbRepo } from "@/lib/db/repo";
+import { createSupabaseDocBackend } from "@/lib/db/supabase-docs";
 import { createSupabaseRepo } from "@/lib/db/supabase-repo";
 import { supabasePublicEnv } from "@/lib/supabase/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
  * Where project data lives:
- * - "supabase": live Postgres (schema matches the migrations)
- * - "server": Supabase is configured but its schema is behind the migrations,
- *   so data is kept in server memory while auth still uses Supabase.
- *   Run supabase/migrations/0003_reconcile_live_schema.sql to switch over.
- * - "local": no Supabase configured (memory repo + cookie auth)
+ * - "supabase": live Postgres, one table per kind of data (all migrations run)
+ * - "documents": live Postgres with the original schema; each project is one
+ *   jsonb document in `projects.state` (no migration needed)
+ * - "local": a file on this computer (guests, no Supabase, or unreachable)
  */
-export type Persistence = "supabase" | "server" | "local";
+export type Persistence = "supabase" | "documents" | "local";
 
-/** Columns the app writes that older live schemas are missing. */
+/** Columns the table-per-kind mode needs. */
 const REQUIRED_COLUMNS: Record<string, string> = {
   profiles: "id,email,display_name",
   projects: "id,user_id,name,state",
@@ -26,77 +27,87 @@ const REQUIRED_COLUMNS: Record<string, string> = {
   orient_checks: "id,topic,questions_json,student_answers_json,score,passed",
 };
 
-const RECHECK_AFTER_FAILURE_MS = 60_000;
-
-type SchemaCheck = { ok: boolean; missing: string[]; checkedAt: number };
-
-const globalForSchema = globalThis as typeof globalThis & {
-  __researchCoachSchema?: Promise<SchemaCheck>;
-  __researchCoachSchemaWarned?: boolean;
+/** The original live schema, enough for document mode. */
+const DOCUMENT_COLUMNS: Record<string, string> = {
+  projects: "id,user_id,title,state,created_at,updated_at",
 };
 
-async function probeSchema(): Promise<SchemaCheck> {
+const RECHECK_MS = 60_000;
+
+type Check = { mode: Persistence; checkedAt: number };
+
+const globalForSchema = globalThis as typeof globalThis & {
+  __researchCoachMode?: Promise<Check>;
+  __researchCoachWriteFailedAt?: number;
+};
+
+async function hasColumns(tables: Record<string, string>): Promise<boolean> {
   const env = supabasePublicEnv();
-  if (!env) {
-    return { ok: false, missing: ["config"], checkedAt: Date.now() };
-  }
+  if (!env) return false;
   const headers = { apikey: env.anonKey, Authorization: `Bearer ${env.anonKey}` };
   const results = await Promise.all(
-    Object.entries(REQUIRED_COLUMNS).map(async ([table, columns]) => {
+    Object.entries(tables).map(async ([table, columns]) => {
       try {
         const response = await fetch(
           `${env.url}/rest/v1/${table}?select=${columns}&limit=0`,
-          { headers, cache: "no-store" },
+          { headers, cache: "no-store", signal: AbortSignal.timeout(6000) },
         );
-        return response.ok ? null : table;
+        return response.ok;
       } catch {
-        return table;
+        return false;
       }
     }),
   );
-  const missing = results.filter((table): table is string => table !== null);
-  return { ok: missing.length === 0, missing, checkedAt: Date.now() };
+  return results.every(Boolean);
 }
 
-/** Cached check that the live schema has every column the app uses. */
-async function liveSchemaCheck(): Promise<SchemaCheck> {
-  const cached = globalForSchema.__researchCoachSchema;
+async function detectMode(): Promise<Check> {
+  const mode: Persistence = (await hasColumns(REQUIRED_COLUMNS))
+    ? "supabase"
+    : (await hasColumns(DOCUMENT_COLUMNS))
+      ? "documents"
+      : "local";
+  console.info(`[db] project storage: ${mode}`);
+  return { mode, checkedAt: Date.now() };
+}
+
+export async function getPersistence(
+  user?: { guest?: boolean } | null,
+): Promise<Persistence> {
+  if (user?.guest || !isSupabaseConfigured()) return "local";
+  const cached = globalForSchema.__researchCoachMode;
   if (cached) {
     const result = await cached;
-    if (result.ok || Date.now() - result.checkedAt < RECHECK_AFTER_FAILURE_MS) {
-      return result;
+    // "supabase" is final; anything else may improve, so look again.
+    if (result.mode === "supabase" || Date.now() - result.checkedAt < RECHECK_MS) {
+      return result.mode;
     }
   }
-  const next = probeSchema();
-  globalForSchema.__researchCoachSchema = next;
-  const result = await next;
-  if (!result.ok && !globalForSchema.__researchCoachSchemaWarned) {
-    globalForSchema.__researchCoachSchemaWarned = true;
-    console.warn(
-      `[db] Supabase schema is behind the app (tables: ${result.missing.join(", ")}). ` +
-        "Keeping project data in server memory until supabase/migrations/0003_reconcile_live_schema.sql is run.",
-    );
-  }
-  if (result.ok) {
-    globalForSchema.__researchCoachSchemaWarned = false;
-  }
-  return result;
+  const next = detectMode();
+  globalForSchema.__researchCoachMode = next;
+  return (await next).mode;
 }
 
-export async function getPersistence(): Promise<Persistence> {
-  if (!isSupabaseConfigured()) {
-    return "local";
-  }
-  return (await liveSchemaCheck()).ok ? "supabase" : "server";
+/** True when the last attempt to create a project in Supabase was refused. */
+export function databaseRefusedWrites(): boolean {
+  const failedAt = globalForSchema.__researchCoachWriteFailedAt;
+  return failedAt !== undefined && Date.now() - failedAt < 10 * RECHECK_MS;
 }
 
-export async function getRepo(): Promise<DbRepo> {
-  if ((await getPersistence()) !== "supabase") {
-    return memoryRepo;
-  }
-  const client = await createSupabaseServerClient();
-  if (!client) {
-    return memoryRepo;
-  }
-  return createSupabaseRepo(client);
+export async function getRepo(
+  user?: { guest?: boolean } | null,
+): Promise<DbRepo> {
+  const mode = await getPersistence(user);
+  const client = mode === "local" ? null : await createSupabaseServerClient();
+  if (!client) return createDocRepo(localBackend);
+  if (mode === "supabase") return createSupabaseRepo(client);
+  return createDocRepo(
+    withOverflow(createSupabaseDocBackend(client), localBackend, (error) => {
+      globalForSchema.__researchCoachWriteFailedAt = Date.now();
+      console.error(
+        "[db] Supabase refused a new project; keeping it on this server.",
+        error instanceof Error ? error.message : error,
+      );
+    }),
+  );
 }

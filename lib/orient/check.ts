@@ -4,11 +4,11 @@ import type {
   ProjectState,
 } from "@/lib/db/types";
 
-/** Percent (0–100) a student needs to enter Phase 2. */
-export const ORIENT_CHECK_PASS_SCORE = 75;
+/** Percent (0–100) a student needs to pass the quiz. */
+export const ORIENT_CHECK_PASS_SCORE = 70;
 
 /** Suggested length, shown to the student. Guidance only, never enforced. */
-export const ANSWER_LENGTH_GUIDE = "2–4 sentences";
+export const ANSWER_LENGTH_GUIDE = "1–3 sentences";
 
 /** Matches the API's limit on one answer. */
 export const MAX_ANSWER_CHARS = 4000;
@@ -20,7 +20,7 @@ export const MAX_ANSWER_CHARS = 4000;
 export const HEURISTIC_MIN_WORDS = 12;
 
 /**
- * Builds comprehension questions from the student's own Brain. Pure and
+ * Builds comprehension questions from the student's own project. Pure and
  * deterministic: no model call, no model-written answers.
  */
 export function buildOrientCheckQuestions(
@@ -50,7 +50,7 @@ export function buildOrientCheckQuestions(
     candidate
       ? {
           id: "candidate",
-          prompt: `Take your candidate question: "${candidate.text.trim()}". What would you need to measure or compare to answer it?`,
+          prompt: `One of your ideas is: "${candidate.text.trim()}" What could you measure or compare to find an answer?`,
           rubric:
             "Describes an observable quantity or comparison that would answer the question.",
         }
@@ -132,7 +132,7 @@ export function gradeOrientCheck(
       return {
         questionId: question.id,
         passed: false,
-        reason: "Mostly repeats the question or your Brain; explain it in new words.",
+        reason: "This mostly repeats the question. Explain it in your own words.",
       };
     }
     return { questionId: question.id, passed: true, reason: "OK" };

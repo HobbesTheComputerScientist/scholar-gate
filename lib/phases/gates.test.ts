@@ -6,11 +6,16 @@ import {
   evaluateOrientGates,
   isInterestSpecific,
 } from "@/lib/phases/gates";
+import { currentStep, getSteps } from "@/lib/phases/steps";
+import { applyStudentEdit, applySuggestion } from "@/lib/patches/apply";
 import { emptyProjectState, type Paper } from "@/lib/db/types";
 
 describe("phase gates", () => {
   it("rejects generic interests", () => {
-    expect(isInterestSpecific("AI")).toBe(false);
+    for (const broad of ["AI", "sleep", "Climate change", "photosynthesis"]) {
+      expect(isInterestSpecific(broad)).toBe(false);
+    }
+    expect(isInterestSpecific("sleep in teens")).toBe(true);
     expect(
       isInterestSpecific("contrastive pretraining for clinical notes"),
     ).toBe(true);
@@ -42,6 +47,60 @@ describe("phase gates", () => {
       milestones: { ...ready.milestones, orient_check: "complete" as const },
     };
     expect(canEnterFindQuestion(checked)).toBe(true);
+  });
+
+  it("opens Part 2 whichever Part 1 item is finished last", () => {
+    const quizFirst = {
+      ...emptyProjectState(),
+      interest: "sleep and memory in teens",
+      background: "I took biology.",
+      milestones: {
+        ...emptyProjectState().milestones,
+        orient_check: "complete" as const,
+      },
+    };
+    const almost = applyStudentEdit(quizFirst, { constraints: ["4 weeks"] });
+    expect(almost.phase).toBe("orient");
+    const steps = getSteps(almost, [], 0);
+    expect(currentStep(steps)).toBe("ideas");
+    expect(steps.find((s) => s.id === "papers")?.locked).toBe(true);
+
+    const done = applyStudentEdit(almost, {
+      candidateQuestions: [
+        { id: "1", text: "Do naps help recall?", notes: "" },
+        { id: "2", text: "Does screen time cut sleep?", notes: "" },
+      ],
+    });
+    expect(done.phase).toBe("find_question");
+    expect(currentStep(getSteps(done, [], 0))).toBe("papers");
+  });
+
+  it("adds a coach suggestion without dropping newer questions", () => {
+    const mine = {
+      ...emptyProjectState(),
+      candidateQuestions: [
+        { id: "1", text: "Do naps help recall?", notes: "" },
+        { id: "2", text: "Added after the suggestion", notes: "" },
+      ],
+    };
+    const next = applySuggestion(mine, {
+      candidateQuestions: [
+        { id: "1", text: "do naps help recall?", notes: "" },
+        { id: "1", text: "Does caffeine cut sleep?", notes: "" },
+      ],
+    });
+    expect(next.candidateQuestions.map((q) => q.text)).toEqual([
+      "Do naps help recall?",
+      "Added after the suggestion",
+      "Does caffeine cut sleep?",
+    ]);
+    expect(new Set(next.candidateQuestions.map((q) => q.id)).size).toBe(3);
+  });
+
+  it("does not let a student edit unlock Part 2 directly", () => {
+    expect(() =>
+      applyStudentEdit(emptyProjectState(), { phase: "find_question" }),
+    ).toThrow();
   });
 
   it("requires papers and a decision for phase 2", () => {

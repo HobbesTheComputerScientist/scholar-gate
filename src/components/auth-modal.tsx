@@ -115,8 +115,8 @@ export function AuthModal({
           <DialogTitle>{isSignIn ? "Sign in" : "Create account"}</DialogTitle>
           <DialogDescription>
             {isSignIn
-              ? "Welcome back. Sign in to continue your projects."
-              : "Create an account with your email and a password."}
+              ? "Welcome back! Pick up where you left off."
+              : "It's free. Your projects come with you to any device."}
           </DialogDescription>
         </DialogHeader>
 
@@ -149,7 +149,7 @@ export function AuthModal({
               name="password"
               type="password"
               autoComplete={isSignIn ? "current-password" : "new-password"}
-              placeholder="••••••••"
+              placeholder={isSignIn ? "" : "At least 6 characters"}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               disabled={isSubmitting}
@@ -159,7 +159,7 @@ export function AuthModal({
           </div>
 
           {error ? (
-            <p className="text-sm text-destructive" role="alert">
+            <p className="text-sm text-red-300" role="alert">
               {error}
             </p>
           ) : null}
@@ -180,7 +180,7 @@ export function AuthModal({
                   : "Creating account…"
                 : isSignIn
                   ? "Sign in"
-                  : "Sign up"}
+                  : "Create account"}
             </Button>
             <Button
               type="button"
@@ -194,7 +194,7 @@ export function AuthModal({
               }}
             >
               {isSignIn
-                ? "Need an account? Sign up"
+                ? "New here? Create an account"
                 : "Already have an account? Sign in"}
             </Button>
           </DialogFooter>

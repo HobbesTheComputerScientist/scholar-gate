@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Research Coach",
   description:
-    "Coach undergrads through starting a research project: get oriented, then find your question.",
+    "A friendly coach that helps students turn curiosity into a research question of their own, backed by real papers.",
 };
 
 export default function RootLayout({

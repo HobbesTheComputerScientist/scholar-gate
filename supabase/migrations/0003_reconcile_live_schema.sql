@@ -57,6 +57,7 @@ alter table public.projects
   add column if not exists state jsonb not null default '{}'::jsonb,
   add column if not exists created_at timestamptz not null default now(),
   add column if not exists updated_at timestamptz not null default now();
+alter table public.projects alter column state type jsonb using state::jsonb;
 
 do $$
 begin
@@ -81,6 +82,18 @@ alter table public.papers
   add column if not exists publication_year int,
   add column if not exists open_access_url text,
   add column if not exists created_at timestamptz not null default now();
+
+-- Older schemas kept authors as text[]; the app uses a json list.
+do $$
+begin
+  if (select data_type from information_schema.columns
+      where table_schema = 'public' and table_name = 'papers'
+        and column_name = 'authors') is distinct from 'jsonb' then
+    alter table public.papers add column if not exists authors jsonb;
+    alter table public.papers alter column authors drop default;
+    alter table public.papers alter column authors type jsonb using to_jsonb(authors);
+  end if;
+end $$;
 
 alter table public.papers drop constraint if exists papers_stance_check;
 alter table public.papers drop constraint if exists papers_source_check;
@@ -239,6 +252,64 @@ begin
   loop
     execute format('alter table public.%I alter column %I drop not null',
                    col.table_name, col.column_name);
+  end loop;
+end $$;
+
+-- 8b. Unpack projects the app saved as documents ------------------------------
+-- Before this migration the app keeps papers, chat, etc. inside
+-- projects.state->'_doc' (see lib/db/supabase-docs.ts). Move them into their
+-- tables, keeping ids and dates, then drop the packed copy.
+do $$
+declare p record;
+begin
+  for p in
+    select id, user_id, state -> '_doc' as doc
+    from public.projects
+    where state ? '_doc'
+  loop
+    insert into public.papers
+      (id, user_id, project_id, source, external_id, title, authors, year, abstract,
+       url, citation_count, stance, doi, publication_year, open_access_url, created_at)
+    select (r->>'id')::uuid, p.user_id, p.id, r->>'source', r->>'externalId', r->>'title',
+      coalesce(r->'authors', '[]'::jsonb), (r->>'year')::int, r->>'abstract', r->>'url',
+      (r->>'citationCount')::int, coalesce(r->>'stance', 'neutral'), r->>'doi',
+      (r->>'publicationYear')::int, r->>'openAccessUrl', (r->>'createdAt')::timestamptz
+    from jsonb_array_elements(coalesce(p.doc->'papers', '[]'::jsonb)) r
+    on conflict do nothing;
+
+    insert into public.decisions (id, user_id, project_id, summary, rationale, created_at)
+    select (r->>'id')::uuid, p.user_id, p.id, r->>'summary', r->>'rationale',
+      (r->>'createdAt')::timestamptz
+    from jsonb_array_elements(coalesce(p.doc->'decisions', '[]'::jsonb)) r
+    on conflict do nothing;
+
+    insert into public.messages (id, user_id, project_id, role, content, created_at)
+    select (r->>'id')::uuid, p.user_id, p.id, r->>'role', r->>'content',
+      (r->>'createdAt')::timestamptz
+    from jsonb_array_elements(coalesce(p.doc->'messages', '[]'::jsonb)) r
+    on conflict do nothing;
+
+    insert into public.summaries (id, user_id, project_id, content, message_count_at, created_at)
+    select (r->>'id')::uuid, p.user_id, p.id, r->>'content', (r->>'messageCountAt')::int,
+      (r->>'createdAt')::timestamptz
+    from jsonb_array_elements(coalesce(p.doc->'summaries', '[]'::jsonb)) r
+    on conflict do nothing;
+
+    insert into public.proposed_patches (id, user_id, project_id, tool, payload, status, created_at)
+    select (r->>'id')::uuid, p.user_id, p.id, r->>'tool', r->'payload', r->>'status',
+      (r->>'createdAt')::timestamptz
+    from jsonb_array_elements(coalesce(p.doc->'patches', '[]'::jsonb)) r
+    on conflict do nothing;
+
+    insert into public.orient_checks
+      (id, user_id, project_id, topic, questions_json, student_answers_json, score, passed, created_at)
+    select (r->>'id')::uuid, p.user_id, p.id, r->>'topic', r->'questions',
+      r->'studentAnswers', (r->>'score')::numeric, (r->>'passed')::boolean,
+      (r->>'createdAt')::timestamptz
+    from jsonb_array_elements(coalesce(p.doc->'orientChecks', '[]'::jsonb)) r
+    on conflict do nothing;
+
+    update public.projects set state = state - '_doc' where id = p.id;
   end loop;
 end $$;
 

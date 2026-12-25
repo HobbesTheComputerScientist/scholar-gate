@@ -10,14 +10,14 @@ Use Tailwind v4 utility classes and shadcn/ui tokens from
 `src/app/globals.css`. Do not add a second CSS framework or ad-hoc
 global stylesheets.
 
-- Prefer existing `button`, `card`, `dialog`, `input`, `textarea` primitives.
+- Prefer existing `button`, `dialog`, `input`, `textarea` primitives.
 - Style via `className` + `cn()` (`clsx` + `tailwind-merge`).
 - The app is always dark (Dark Blue academic theme). Semantic tokens map to
   it: `bg-background` = slate-950, `bg-card` = slate-900, borders slate-800,
-  `primary` = sky-400. Use `sky-400` for active state and `indigo-500` for
-  completed steps and phase gates.
-- Keep the three-panel workspace readable: stepper, chat, Project Brain
-  share spacing and type scale.
+  `primary` = sky-400. Use `sky-400` for active and completed steps, and
+  `indigo` only for coach suggestions.
+- Keep the workspace readable: step nav, step content, and coach share
+  spacing and type scale.
 
 ```tsx
 // ❌ BAD
@@ -25,6 +25,6 @@ global stylesheets.
 
 // ✅ GOOD
 <div className="text-foreground font-sans">
-  <Card className="border bg-card" />
+  <section className="rounded-xl border bg-card" />
 </div>
 ```

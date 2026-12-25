@@ -1,5 +1,5 @@
 ---
-description: UI component patterns for Research Coach (phase stepper, chat, Project Brain)
+description: UI component patterns for Research Coach (step nav, step content, coach)
 globs: src/components/**/*.tsx,components/**/*.tsx,src/app/**/*.tsx
 alwaysApply: false
 ---
@@ -8,8 +8,10 @@ alwaysApply: false
 
 - Use functional client/server components as appropriate. Keep shadcn/ui
   primitives in `components/ui/`; app features live in `src/components/`.
-- Target three-panel layout: phase stepper, chat, editable Project Brain.
-- Project Brain shows structured Postgres state. Edits are user-owned;
+- Layout: step nav, one step at a time in the middle, coach on the right
+  (Step / Coach tabs on phones). One component per step in
+  `src/components/steps`, using `useWorkspace()`.
+- Steps show structured project state. Plain words only. Edits are user-owned;
   AI research-progress changes appear as proposed patches to accept or
   reject. Only profile fields may be filled in directly by the coach, and
   the UI says so with a chat notice.

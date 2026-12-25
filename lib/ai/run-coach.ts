@@ -34,7 +34,6 @@ import type { PaperHit } from "@/lib/papers/openalex";
 import type { AssembleInput } from "@/lib/prompt/assemble";
 import { assemblePrompt } from "@/lib/prompt/assemble";
 
-
 export type CoachEvent =
   | { type: "text"; delta: string }
   | { type: "patch"; tool: PatchTool; payload: Record<string, unknown> }
@@ -81,14 +80,16 @@ async function handleToolCall(name: string, args: unknown): Promise<ToolOutcome>
       return {
         events: [{ type: "readings", queries, hits }],
         response: {
-          note: "These real papers are listed under your reply automatically. You may mention them by title; do not invent others.",
+          note: "The app lists these real papers, with Save buttons, under your reply. Now write at most 120 words: name the ONE to start with and why it fits their project, using only its abstract excerpt, then one question or next step. No list, no table, no search tips, no reading guide. Never state a finding that is not in an excerpt below.",
           papers: hits.map((hit) => ({
             title: hit.title,
             authors: hit.authors.slice(0, 3),
             year: hit.year,
             citations: hit.citationCount,
             freeToRead: Boolean(hit.openAccessUrl),
-            abstract: hit.abstract?.slice(0, 200) ?? null,
+            abstractExcerpt:
+              hit.abstract?.slice(0, 600) ??
+              "(no abstract: say nothing about its findings)",
           })),
         },
       };
@@ -136,7 +137,7 @@ const MAX_TOOL_ROUNDS = 3;
 const GROQ_TOOL_ROUNDS = 2;
 
 const BUSY_NOTICE =
-  "The AI coach is overloaded right now, so this is a shorter built-in reply. Try again in a minute for a full answer.";
+  "The AI is busy right now, so this is a short backup reply. Ask again in a minute for a full answer.";
 const CUT_SHORT_NOTICE =
   'The AI service got busy and the reply was cut short. Say "continue" to get the rest.';
 
@@ -344,7 +345,7 @@ export async function* runCoach(
 }
 
 const SUMMARY_INSTRUCTION =
-  "Write a concise rolling summary of progress using only facts from the Project Brain, saved papers, and decisions. Do not invent citations. Do not call tools.";
+  "Now write a concise summary of this student's progress and open threads, using only facts given above. Do not invent citations. Do not call tools.";
 
 export async function runRollingSummary(input: AssembleInput): Promise<string | null> {
   const assembled = assemblePrompt(input);
@@ -369,9 +370,7 @@ export async function runRollingSummary(input: AssembleInput): Promise<string | 
       process.env.GEMINI_SUMMARY_MODEL?.trim() || DEFAULT_GEMINI_SUMMARY_MODEL,
     contents: assembled.user,
     config: {
-      systemInstruction: `${assembled.system}
-
-Write a concise rolling summary of progress using only facts from the Project Brain, saved papers, and decisions. Do not invent citations. Do not call tools.`,
+      systemInstruction: `${assembled.system}\n\n${SUMMARY_INSTRUCTION}`,
       maxOutputTokens: 600,
       tools: [],
     },

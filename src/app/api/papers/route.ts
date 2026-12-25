@@ -1,13 +1,25 @@
 import { requireUser } from "@/lib/auth/session";
 import { handleApiError, jsonError } from "@/lib/api/http";
-import { savePaperInputSchema } from "@/lib/db/schema";
+import { saveByOpenAlexIdSchema, savePaperInputSchema } from "@/lib/db/schema";
+import { getOpenAlexWork } from "@/lib/papers/openalex";
 import { getRepo } from "@/lib/db/server";
 
 export async function POST(request: Request) {
   try {
     const user = await requireUser();
-    const input = savePaperInputSchema.parse(await request.json());
-    const repo = await getRepo();
+    const body: unknown = await request.json();
+    // Reading-list links only know the OpenAlex id; look up the real record.
+    const byId = saveByOpenAlexIdSchema.safeParse(body);
+    const input = savePaperInputSchema.parse(
+      byId.success
+        ? {
+            ...(await getOpenAlexWork(byId.data.openAlexId)),
+            projectId: byId.data.projectId,
+            stance: "neutral",
+          }
+        : body,
+    );
+    const repo = await getRepo(user);
     const project = await repo.getProject(user.id, input.projectId);
     if (!project) {
       return jsonError("Project not found.", 404);

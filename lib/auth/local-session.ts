@@ -1,32 +1,12 @@
 import { createHmac, randomUUID, scryptSync, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 
+import { localUsers, type LocalUser } from "@/lib/db/local-store";
+
 const COOKIE = "rc_local_session";
 
-type LocalUser = {
-  id: string;
-  email: string;
-  passwordHash: string;
-  displayName: string;
-};
-
-type LocalAuthStore = {
-  users: Map<string, LocalUser>;
-};
-
-const globalForAuth = globalThis as typeof globalThis & {
-  __researchCoachAuth?: LocalAuthStore;
-};
-
-function authStore(): LocalAuthStore {
-  if (!globalForAuth.__researchCoachAuth) {
-    globalForAuth.__researchCoachAuth = { users: new Map() };
-  }
-  return globalForAuth.__researchCoachAuth;
-}
-
 function secret() {
-  return process.env.LOCAL_AUTH_SECRET ?? "dev-only-not-for-production";
+  return process.env.LOCAL_AUTH_SECRET || "dev-only-not-for-production";
 }
 
 function hashPassword(password: string, salt: string) {
@@ -35,10 +15,8 @@ function hashPassword(password: string, salt: string) {
 
 export function createLocalUser(email: string, password: string): LocalUser {
   const normalized = email.trim().toLowerCase();
-  for (const user of authStore().users.values()) {
-    if (user.email === normalized) {
-      throw new Error("An account with that email already exists.");
-    }
+  if (localUsers.findByEmail(normalized)) {
+    throw new Error("An account with that email already exists. Try signing in.");
   }
   const id = randomUUID();
   const passwordHash = `${id}:${hashPassword(password, id)}`;
@@ -48,15 +26,13 @@ export function createLocalUser(email: string, password: string): LocalUser {
     passwordHash,
     displayName: normalized.split("@")[0] ?? "student",
   };
-  authStore().users.set(id, user);
+  localUsers.add(user);
   return user;
 }
 
 export function verifyLocalUser(email: string, password: string): LocalUser {
   const normalized = email.trim().toLowerCase();
-  const user = [...authStore().users.values()].find(
-    (row) => row.email === normalized,
-  );
+  const user = localUsers.findByEmail(normalized);
   if (!user) {
     throw new Error("Invalid email or password.");
   }
@@ -68,6 +44,26 @@ export function verifyLocalUser(email: string, password: string): LocalUser {
     throw new Error("Invalid email or password.");
   }
   return user;
+}
+
+/**
+ * Guests keep their work in the server's local store, so they are only
+ * offered where that store survives (not on serverless hosts).
+ */
+export function guestsAllowed(): boolean {
+  return !process.env.VERCEL;
+}
+
+export function createGuest(): LocalUser {
+  const guest: LocalUser = {
+    id: randomUUID(),
+    email: "",
+    passwordHash: "",
+    displayName: "Guest",
+    guest: true,
+  };
+  localUsers.add(guest);
+  return guest;
 }
 
 function sign(value: string) {
@@ -126,5 +122,5 @@ export async function readLocalUserId(): Promise<string | null> {
 }
 
 export function getLocalUser(userId: string): LocalUser | null {
-  return authStore().users.get(userId) ?? null;
+  return localUsers.get(userId);
 }

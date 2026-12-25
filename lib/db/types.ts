@@ -8,18 +8,18 @@ export const EXPERIENCE_LEVELS = [
 export type ExperienceLevel = (typeof EXPERIENCE_LEVELS)[number];
 
 export const EXPERIENCE_LEVEL_LABELS: Record<ExperienceLevel, string> = {
-  brand_new: "I'm brand new to this topic",
-  some_familiarity: "I know a little, but need structure",
-  intermediate: "I'm comfortable with the basics",
-  advanced: "I have strong subject-matter background",
+  brand_new: "Brand new to this",
+  some_familiarity: "I know a little",
+  intermediate: "I know the basics well",
+  advanced: "I know a lot about it",
 };
 
 export const PHASES = ["orient", "find_question"] as const;
 export type PhaseId = (typeof PHASES)[number];
 
 export const PHASE_LABELS: Record<PhaseId, string> = {
-  orient: "Phase 1: Orient",
-  find_question: "Phase 2: Find your question",
+  orient: "Part 1: Get to know your topic",
+  find_question: "Part 2: Find your question",
 };
 
 export const MILESTONES = [
@@ -80,6 +80,17 @@ export type CandidateQuestion = {
   notes: string;
 };
 
+/** One card in the student's lesson on the basics of their topic. */
+export type KeyConcept = {
+  id: string;
+  title: string;
+  summary: string;
+  example: string;
+  misconception: string;
+  /** The student marked it "Got it". */
+  understood: boolean;
+};
+
 export type ProjectState = {
   phase: PhaseId;
   interest: string;
@@ -91,6 +102,8 @@ export type ProjectState = {
   noveltyClaim: string | null;
   openQuestions: string[];
   milestones: Milestones;
+  /** The basics the coach teaches first; the quiz is based on these. */
+  keyConcepts: KeyConcept[];
   /** Takeaways in the student's own words (never written by the coach). */
   studentTakeaways: string[];
   identifiedGaps: string[];
@@ -152,6 +165,14 @@ export type OrientCheckQuestion = {
   hint?: string;
   /** "subject": tests the topic's subject matter; "project": tests their plan. */
   kind?: "subject" | "project";
+  /** Missing means "short" (a written answer). */
+  type?: "choice" | "short";
+  /** Multiple choice only. */
+  options?: string[];
+  /** Multiple choice only; hidden from the client. */
+  correctOption?: string;
+  /** Why the answer is right; shown only after a correct answer. */
+  explanation?: string;
 };
 
 export type OrientCheckAnswer = {
@@ -230,6 +251,7 @@ export function emptyProjectState(
     noveltyClaim: null,
     openQuestions: [],
     milestones: emptyMilestones(),
+    keyConcepts: [],
     studentTakeaways: [],
     identifiedGaps: [],
     conflictingEvidenceNotes: [],

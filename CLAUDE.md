@@ -2,13 +2,13 @@
 
 # Research Coach
 
-Web app that coaches undergrads through **starting** a research paper (any field).
-Scope is **Phase 1 (Orient)** and **Phase 2 (Find your question)**. No
-experiments, methods, or paper drafting.
+Web app that coaches high school and early college students through
+**starting** a research project (any field), from a vague interest to a
+research question and plan. No experiments, methods, or paper drafting.
 
 **Differentiator:** the model never treats chat history as memory. Structured
-project state in Postgres (Project Brain) is the source of truth. Every model
-call is assembled from DB rows by a pure function.
+project state ("Project Brain", `projects.state`) is the source of truth.
+Every model call is assembled from it by a pure function.
 
 **Stack:** Next.js 16 App Router (`src/app`), TypeScript strict, Tailwind v4 +
 shadcn/ui, Supabase (auth + Postgres + RLS), Groq (primary) and Google Gemini
@@ -16,258 +16,129 @@ shadcn/ui, Supabase (auth + Postgres + RLS), Groq (primary) and Google Gemini
 
 **Hard rules**
 - API keys only in server code. Never `NEXT_PUBLIC_` for secrets.
-- Cite only papers in the `papers` table. Never invent references.
+- Cite only papers in the `papers` list or real OpenAlex results. Never invent
+  references, or findings the abstract does not state.
 - Coach and critique; do not ghostwrite.
-- Research-progress changes (questions, novelty, takeaways, gaps, papers,
-  decisions, milestones) are **proposed** patches; the user accepts/rejects.
-  Exception: profile fields (`interest`, `background`, `experienceLevel`,
-  `constraints`) are filled in directly by the coach's `update_profile` tool.
-- Coach teaches in depth (intuition, mechanism, worked example,
-  misconceptions, self-check) and recommends readings only via
-  `recommend_readings` (real OpenAlex results).
+- Interface and coach text use plain words for a 15-year-old. Never show
+  internal terms (phase, patch, Brain, gate, milestone, stance, novelty).
+- Research-progress changes from the coach are **suggestions** the student
+  accepts. Exception: `update_profile` fields are applied directly, except
+  that a topic which is already specific is only replaced with their OK.
 - `lib/prompt/assemble.ts` stays a pure function with tests.
 - All tables use RLS scoped to `auth.uid()`.
 - Validate API input and tool output with zod.
+- Change project state only through `repo.mutateProjectState(edit)`; `edit`
+  may run again on a conflict, so keep it pure.
 
-## File tree
+## Map
 
 ```
-.
-├── README.md                    setup and overview
-├── docs/PRODUCT.md              Product spec (phases, gates, tables)
-├── supabase/diagnose_schema.sql read-only check of a live DB's schema
-├── supabase/migrations/0001_init.sql          full schema (fresh DBs)
-├── supabase/migrations/0002_scholar_gate_mvp.sql upgrade for existing DBs
-├── supabase/migrations/0003_reconcile_live_schema.sql align a drifted live DB
-├── src/
-│   ├── proxy.ts                 Next.js 16 proxy (Supabase cookie refresh)
-│   ├── app/
-│   │   ├── layout.tsx / page.tsx / globals.css
-│   │   ├── projects/[id]/page.tsx
-│   │   └── api/
-│   │       ├── auth/route.ts
-│   │       ├── me/route.ts
-│   │       ├── chat/route.ts          SSE coach
-│   │       ├── papers/route.ts        save paper
-│   │       ├── papers/[id]/route.ts   PATCH stance
-│   │       ├── papers/search/route.ts OpenAlex (?mode=)
-│   │       ├── patches/[id]/route.ts  accept/reject
-│   │       └── projects/
-│   │           ├── route.ts           list + create
-│   │           └── [id]/
-│   │               ├── route.ts       workspace GET/PATCH/DELETE
-│   │               ├── advance/route.ts phase gate
-│   │               └── orient-check/route.ts comprehension check
-│   └── components/                feature UI (not shadcn primitives)
-├── components/ui/                 shadcn button, card, dialog, input, textarea
-├── lib/
-│   ├── db/                        types, zod schemas, repo interface
-│   │   ├── memory-repo.ts         local fallback store
-│   │   ├── supabase-repo.ts       live Postgres
-│   │   └── server.ts              picks repo from env
-│   ├── supabase/                  server client + public env
-│   ├── auth/                      session + local cookie auth
-│   ├── prompt/assemble.ts         pure prompt builder
-│   ├── phases/gates.ts            exit criteria
-│   ├── phases/milestones.ts       current milestone helpers
-│   ├── orient/check.ts            template questions + heuristic effort gate
-│   ├── orient/ai-check.ts         AI-written questions + rubric grading
-│   ├── ai/groq.ts / gemini.ts     providers (fallback chains, streaming)
-│   ├── ai/run-coach.ts            tool loop; ai/tools.ts declarations
-│   ├── ai/readings.ts             recommend_readings → real OpenAlex hits
-│   ├── ai/local-coach.ts          offline heuristic coach
-│   ├── papers/openalex.ts         OpenAlex /works client + abstract decoder
-│   ├── patches/apply.ts
-│   └── summaries/rolling.ts       every 20 messages
-└── .env.example                 committed template (real keys: .env.local)
+src/app/page.tsx                 home: topic box, guest start, project list
+src/app/projects/[id]/page.tsx   workspace
+src/app/api/
+  auth  me                       sign-in, guest mode, session + storage mode
+  chat                           SSE coach reply
+  angles                         narrower topics for a broad interest
+  papers  papers/[id]            save (full hit or OpenAlex id) / tag / remove
+  papers/search  papers/explain  OpenAlex search / plain-English abstract
+  patches/[id]                   accept or reject a coach suggestion
+  projects  projects/[id]        list + create / read, edit, delete
+  projects/[id]/lesson           write the five-idea lesson
+  projects/[id]/orient-check     the quiz: list / start / submit
+  projects/[id]/question-review  feedback on a question (not saved)
+  projects/[id]/question         save question + gap + reason
+src/components/
+  workspace-shell.tsx            layout, data loading, step nav, chat state
+  workspace-context.tsx          what steps can use (save, goTo, ask, ...)
+  steps/*.tsx                    one component per step
+  coach-panel.tsx  suggestions.tsx  markdown.tsx  auto-field.tsx  ui-bits.tsx
+components/ui/                   shadcn button, dialog, input, textarea
+lib/client/                      browser fetch helper + SSE reader
+lib/db/                          types, zod schemas, repo interface, storage
+lib/auth/  lib/supabase/         sessions, guest cookie, Supabase clients
+lib/phases/gates.ts  steps.ts    Part 1 exit criteria / the seven steps
+lib/orient/                      quiz: ai-check.ts, check.ts (offline fallback)
+lib/orient/stated-question.ts    spots "I wonder if…" ideas in chat
+lib/prompt/assemble.ts           the coach's master prompt
+lib/ai/run-coach.ts  tools.ts    tool loop and tool declarations
+lib/ai/study-aids.ts             lesson, angles, paper explainer, question review
+lib/ai/json.ts groq.ts gemini.ts providers
+lib/papers/  lib/patches/        OpenAlex client / applying edits + suggestions
+lib/plan.ts                      the finished plan as Markdown
+lib/summaries/rolling.ts         recap every 20 messages
 ```
 
-## Database schema
+## Storage
 
-Defined in `supabase/migrations/0001_init.sql` (fresh databases). Existing
-databases run `supabase/migrations/0002_scholar_gate_mvp.sql` (idempotent).
-A live DB built from a different schema (e.g. `profiles.full_name`,
-`projects.title`) runs `0003_reconcile_live_schema.sql`: it adds the app's
-columns, backfills from legacy names, relaxes legacy NOT NULLs, creates
-`orient_checks`, and resets RLS + the new-user trigger. Idempotent. `auth.users` is owned by Supabase Auth; `profiles.id` references it.
+`getRepo(user)` in `lib/db/server.ts` returns one `DbRepo`; callers never care
+which. `getPersistence()` decides, and rechecks the live schema:
 
-| Table | Purpose |
-| --- | --- |
-| `profiles` | 1:1 with `auth.users` (email, display_name) |
-| `projects` | `name` + `state jsonb` (Project Brain) |
-| `papers` | Saved citable papers (`semantic_scholar` / `openalex` / `arxiv`) + `stance`, `doi`, `publication_year`, `open_access_url` |
-| `orient_checks` | Comprehension checks (`topic`, `questions_json`, `student_answers_json`, `score` 0–100, `passed`) |
-| `decisions` | Accepted student decisions |
-| `messages` | Chat log (UI + rolling summary, not prompt memory) |
-| `summaries` | Recap written every 20 messages |
-| `proposed_patches` | Tool payloads: pending / accepted / rejected |
-
-RLS: `auth.uid() = user_id` (profiles: `auth.uid() = id`). Trigger
-`handle_new_user` inserts a profile on signup.
-
-**Live vs local:** if `NEXT_PUBLIC_SUPABASE_URL` **and**
-`NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, `getRepo()` uses `supabase-repo`.
-Otherwise it uses `memory-repo` (process memory, wiped on server restart).
-If Supabase is configured but the live schema is missing columns the app
-uses (checked once per server, rechecked every 60s), `getRepo()` also uses
-`memory-repo` while auth stays on Supabase; `/api/me` reports
-`persistence: "server"` and the home page shows a notice. Running
-`0003_reconcile_live_schema.sql` switches it back automatically.
-Local auth uses an httpOnly HMAC cookie (`lib/auth/local-session.ts`).
-
-## Project Brain (`projects.state`)
-
-Type: `ProjectState` in `lib/db/types.ts`.
-
-```ts
-{
-  phase: "orient" | "find_question",
-  interest: string,
-  background: string,
-  experienceLevel: "brand_new" | "some_familiarity" | "intermediate" | "advanced",
-  constraints: string[],
-  candidateQuestions: { id: string, text: string, notes: string }[],
-  chosenQuestion: string | null,
-  noveltyClaim: string | null,
-  openQuestions: string[],
-  milestones: Record<MilestoneId, "not_started" | "in_progress" | "complete">,
-  studentTakeaways: string[],          // student's own words only
-  identifiedGaps: string[],
-  conflictingEvidenceNotes: string[],
-}
-```
-
-`ProjectBrain` is an alias of `ProjectState`. Milestones, in order:
-`orient_foundations`, `orient_check` (Phase 1); `broad_ideation`,
-`literature_discussion`, `gap_analysis`, `question_formulation`,
-`conflict_refinement` (Phase 2). New fields default when parsing older rows.
-`orient_check` is server-owned: only a passing `orient_checks` submission sets
-it; `update_state` and student PATCHes reject it.
-
-Students can PATCH Brain fields directly (`/api/projects/[id]`). The coach
-cannot change `phase`; `update_state` strips it. Phase 2 is unlocked only by
-`POST /api/projects/[id]/advance` after Orient gates pass (`lib/phases/gates.ts`).
-
-**Orient exit:** specific interest, background ≥ 20 chars, ≥1 constraint, ≥2
-candidate questions, passed comprehension check (score ≥ 75; `advance` also
-verifies a passed `orient_checks` row).
-
-**Comprehension check** (`lib/orient/ai-check.ts`): the model (Groq, else Gemini) writes 3
-subject-matter questions (explain a mechanism, apply it to a scenario,
-compare/misconception) from the topic, experience level, and what the coach
-taught, plus 1 project question. Each has a hidden rubric (stripped from API
-responses) and a hint. Grading: the model scores every non-blank answer 0–100
-against its rubric with feedback (no minimum length); the mean must be ≥ 75.
-A failed attempt can be revised and resubmitted; a passed one is final. If no
-model is available, both steps fall back to the template questions and the
-heuristic in `lib/orient/check.ts` (≥12 words, not copied).
-
-**Find-question exit:** chosen question, novelty claim, ≥3 saved papers, ≥1
-decision. There is no Phase 3 UI.
-
-## How `assemble.ts` builds prompts
-
-`assemblePrompt(input)` is pure. Callers (chat + rolling summary) load rows
-from the repo, then pass:
-
-- `projectName`, `state` (Brain JSON)
-- `papers` (the only allowed citation list)
-- `decisions`
-- `latestSummary`
-- `recentMessages` (from DB, labeled as context only)
-- `userMessage`
-
-**System string:** coach rules (no ghostwriting, no invented cites, patches
-are proposals) + phase brief + Brain JSON + milestone checklist with the
-current milestone's brief + exit criteria + takeaways / gaps / conflict notes
-+ allowed papers (with stance, DOI, open-access URL) + decisions + latest
-summary.
-
-**User string:** recent DB messages + the new student message.
-
-Chat does **not** send a growing transcript. Persistence is Brain + papers +
-decisions + summaries.
-
-## Coach tools
-
-`lib/ai/run-coach.ts` runs a tool loop: tool results go back to the model so
-it keeps writing. Groq (OpenAI-style `tool` messages, 2 tool rounds then a
-final no-tools round; may switch Groq models mid-turn after a 429) is tried
-first, then Gemini (`functionResponse` parts, up to 3 rounds, later rounds
-pinned to the same model for thought signatures), then `local-coach.ts`.
-Mid-stream failures keep and save the partial reply with a notice.
-
-Applied or executed by the server:
-
-- `update_profile` — interest / background / experienceLevel / constraints,
-  merged into `projects.state` immediately (`profile` SSE event)
-- `recommend_readings` — 1–3 queries; `lib/ai/readings.ts` searches OpenAlex
-  (foundational mode), returns the real hits to the model, and appends a
-  "Readings to learn from" block to the stored reply
-
-Proposed patches, validated in `lib/db/schema.ts` before insert:
-
-- `update_state` — Brain field patch (no `phase`)
-- `add_paper` — propose a real paper with source + external id
-- `log_decision` — propose a decision row
-
-`POST /api/patches/[id]` applies on accept (`lib/patches/apply.ts`).
-
-## API surface
-
-| Route | Live behavior |
-| --- | --- |
-| `POST /api/auth` | Supabase auth if configured, else local users |
-| `GET /api/me` | session + `persistence: supabase \| server \| local` |
-| `GET/POST /api/projects` | list / create |
-| `GET/PATCH/DELETE /api/projects/[id]` | workspace + Brain edits |
-| `POST /api/projects/[id]/advance` | phase gate |
-| `POST /api/chat` | SSE: `text`, `patch`, `profile`, `notice`, `error`, `done` |
-| `GET /api/papers/search` | OpenAlex `/works` (live HTTP); `mode=general\|foundational\|conflicting` |
-| `POST /api/papers` | save paper to project |
-| `PATCH /api/papers/[id]` | set paper stance |
-| `GET/POST /api/projects/[id]/orient-check` | list checks / `start` / `submit` answers |
-| `POST /api/patches/[id]` | accept / reject |
-
-## Live vs fallback
-
-| Piece | Live | Fallback |
+| Mode | When | Where |
 | --- | --- | --- |
-| UI workspace (3 panels) | Live | — |
-| Auth + DB | Supabase when both public env vars set | In-memory repo + cookie auth |
-| Coach (primary) | Groq via `lib/ai/groq.ts` when `GROQ_API_KEY` is set: `GROQ_MODEL` (optional) then `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`; same tool loop (OpenAI-style `tool` messages). Also used for the comprehension check (JSON mode) and rolling summaries | Gemini chain below |
-| Coach (fallback) | Gemini via `lib/ai/gemini.ts` when `GEMINI_API_KEY` is set: `GEMINI_MODEL` (default `gemini-3.8-flash`), then 3.7 / 3.6 / 3.5-flash / 3.5-flash-lite on 503/429/timeout (15s to first chunk; failing models skipped for 2 min) | `lib/ai/local-coach.ts` heuristics, with an on-screen notice |
-| Paper search | OpenAlex `/works` (`lib/papers/openalex.ts`) | Optional `OPENALEX_API_KEY` sent as `api_key`; keyless requests still work |
-| Rolling summary | Every 20 messages; Groq, else Gemini `GEMINI_SUMMARY_MODEL` (default `gemini-3.5-flash-lite`) | Deterministic Brain/papers/decisions recap |
+| `local` | guests, or no Supabase keys | `.data/store.json` (`local-store.ts`) |
+| `documents` | Supabase has the original schema (`projects.title`) | whole project in `projects.state`, extras under `state._doc` (`supabase-docs.ts`) |
+| `supabase` | schema matches migration `0001` / `0003` | normal tables (`supabase-repo.ts`) |
 
-Semantic Scholar and arXiv fetching are not implemented; the `source` enum
-keeps those values so older rows still load.
+- `documents` and `local` share `doc-repo.ts`. Saves use `updated_at` as an
+  optimistic lock and retry.
+- If Supabase refuses to create a project, it is kept locally and moved over
+  later (`withOverflow`, `move-projects.ts`). Guest projects move the same way
+  at sign-in.
+- Guests are disabled on Vercel (no lasting disk).
+- `0003_reconcile_live_schema.sql` is idempotent and unpacks `_doc` into tables.
 
-## Paper search (OpenAlex)
+Tables: `profiles`, `projects` (`state jsonb`), `papers`, `orient_checks`,
+`decisions`, `messages`, `summaries`, `proposed_patches`. RLS everywhere:
+`auth.uid() = user_id` (profiles: `id`).
 
-`searchOpenAlex(query, { mode, limit })` calls `https://api.openalex.org/works`
-with `search`, `per_page`, `select`, and `api_key` (only when
-`OPENALEX_API_KEY` is set). `abstract_inverted_index` is decoded to plain text
-by `decodeAbstract`. Results are zod-validated; works without a title are dropped.
+## Project state
 
-| Mode | Query | Default stance on save |
-| --- | --- | --- |
-| `general` | student query | `neutral` |
-| `foundational` | top 25 by relevance, reranked by `cited_by_count` | `foundational` |
-| `conflicting` | `"query" AND (limitations OR critique OR rethinking OR …)` (≤4-word topics quoted as a phrase, longer ones grouped) | `conflicting` |
+`ProjectState` in `lib/db/types.ts`: `phase`, `interest`, `background`,
+`experienceLevel`, `constraints`, `keyConcepts` (the lesson),
+`candidateQuestions`, `chosenQuestion`, `noveltyClaim` (the gap),
+`openQuestions`, `milestones`, `studentTakeaways`, `identifiedGaps`,
+`conflictingEvidenceNotes`. New fields get defaults when older rows load.
 
-The student can change the stance per hit before saving (`POST /api/papers`)
-and later via `PATCH /api/papers/[id]`. Saved hits use `source: "openalex"` and
-the short work id (`W…`) as `external_id`.
+`phase` and the `orient_check` milestone are server-owned. Every edit goes
+through `withUnlockedPhase`, which opens Part 2 once the Part 1 criteria pass.
 
-## Environment variables
+## Coach
 
-See `.env.example` (committed template). Put real values in **`.env.local`**
-(git-ignored; never commit it). Restart the dev server after edits.
+`assemblePrompt(input)` builds the system prompt (rules, project data, step
+checklist, focus for the current step) and the user prompt (recent messages as
+context, then the new one). `run-coach.ts` runs the tool loop on Groq, then
+Gemini, then `local-coach.ts`.
 
-Mode switches are **env presence**, not source edits:
+| Tool | Effect |
+| --- | --- |
+| `update_profile` | applied directly; unchanged fields are ignored |
+| `recommend_readings` | real OpenAlex hits, listed with Save buttons |
+| `update_state` `add_paper` `log_decision` | suggestion to accept or reject |
 
-- Supabase live DB: both `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- Fast coach: `GROQ_API_KEY` (primary when set; `GROQ_MODEL` optional)
-- Live coach: `GEMINI_API_KEY` (`GEMINI_MODEL` optional, default `gemini-3.8-flash`)
-- Paper search quota: `OPENALEX_API_KEY` (optional; search is live either way)
+Accepting a suggestion only adds to lists (`applySuggestion`), since it may be
+older than the student's latest edits.
+
+**Groq free tier:** about 8,000 tokens a minute and 100 requests per model.
+Reserved output (`max_completion_tokens`) counts, so keep it small.
+`firstThatWorks` rotates three models and waits up to 12 s for a short limit.
+Simple rewrites pass `light: true` to use the smaller model.
+
+## Quiz (`lib/orient/ai-check.ts`)
+
+Three multiple choice (exact grading) + one explanation + one question about
+the student's own idea (model-graded against a hidden rubric). Pass mark 70;
+written answers under 40 count as 0. `forClient` strips rubrics, correct
+options, and explanations: keep it that way.
+
+## Paper search
+
+`searchOpenAlex(query, { mode, limit })`: `general`, `foundational` (reranked
+by citations), `conflicting` (adds critique terms). Saved hits use
+`source: "openalex"` and the short work id. `source` keeps older values so old
+rows load.
+
+## Environment
+
+Template: `.env.example`. Real values go in git-ignored `.env.local`. Modes are
+switched by which keys are present. Restart the dev server after edits.
+`RESEARCH_COACH_DATA_DIR` moves the local store (used by tests).
