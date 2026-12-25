@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ export function AuthModal({
   const [mode, setMode] = useState<AuthMode>(defaultMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -49,6 +51,7 @@ export function AuthModal({
   function resetForm() {
     setEmail("");
     setPassword("");
+    setAgeConfirmed(false);
     setIsSubmitting(false);
     setError(null);
     setNotice(null);
@@ -75,6 +78,7 @@ export function AuthModal({
           mode,
           email: email.trim(),
           password,
+          ...(mode === "signUp" ? { ageConfirmed } : {}),
         }),
       });
       const body = (await response.json().catch(() => ({}))) as {
@@ -157,6 +161,36 @@ export function AuthModal({
               minLength={6}
             />
           </div>
+
+          {isSignIn ? null : (
+            <div className="space-y-2 text-sm leading-relaxed">
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  name="ageConfirmed"
+                  className="mt-1 size-4 shrink-0 accent-sky-400"
+                  checked={ageConfirmed}
+                  onChange={(event) => setAgeConfirmed(event.target.checked)}
+                  disabled={isSubmitting}
+                  required
+                />
+                <span>
+                  I&apos;m 13 or older. If I&apos;m under 18, my parent or guardian said I can use
+                  this app.
+                </span>
+              </label>
+              <p className="pl-7 text-slate-400">
+                What you write is sent to an AI company.{" "}
+                <Link
+                  href="/privacy"
+                  target="_blank"
+                  className="underline underline-offset-4 hover:text-slate-200"
+                >
+                  Privacy and AI
+                </Link>
+              </p>
+            </div>
+          )}
 
           {error ? (
             <p className="text-sm text-red-300" role="alert">

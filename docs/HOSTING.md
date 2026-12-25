@@ -74,7 +74,11 @@ project is still there.
   one if it was ever pasted into a chat.
 - Check that Groq's terms fit your testers' ages:
   https://console.groq.com/docs/legal/services-agreement
-- If testers are under 18, ask a parent or teacher to be involved. The site's
+- An adult should own the Groq account: its terms require users to be 18 or
+  older.
+- Sign-up asks people to confirm they are 13 or older and, if under 18, have a
+  parent's or guardian's permission. It is only a checkbox, so for testers
+  under 18 also get a text or email from the parent. The site's
   `/privacy` page says in plain words what is stored and who processes it. It
   is not legal advice; a school may need more.
 

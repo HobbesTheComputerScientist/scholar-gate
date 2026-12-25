@@ -1,4 +1,4 @@
-import { authInputSchema } from "@/lib/db/schema";
+import { authInputSchema, signUpInputSchema } from "@/lib/db/schema";
 import { handleApiError, jsonError } from "@/lib/api/http";
 import { isSupabaseConfigured } from "@/lib/db/repo";
 import { moveLocalProjects } from "@/lib/db/move-projects";
@@ -18,7 +18,7 @@ import { z } from "zod";
 
 const bodySchema = z.discriminatedUnion("mode", [
   authInputSchema.extend({ mode: z.literal("signIn") }),
-  authInputSchema.extend({ mode: z.literal("signUp") }),
+  signUpInputSchema,
   z.object({ mode: z.literal("signOut") }),
   z.object({ mode: z.literal("guest") }),
 ]);
@@ -86,7 +86,11 @@ export async function POST(request: Request) {
         const { data, error } = await supabase.auth.signUp({
           email: json.email,
           password: json.password,
-          options: { emailRedirectTo: new URL("/", request.url).toString() },
+          options: {
+            emailRedirectTo: new URL("/", request.url).toString(),
+            // A record of when they confirmed their age and permission.
+            data: { ageConfirmedAt: new Date().toISOString() },
+          },
         });
         if (error) {
           return jsonError(authMessage(error), 400);

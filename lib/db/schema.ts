@@ -213,6 +213,14 @@ export const authInputSchema = z.object({
   password: z.string().min(6, "Use at least 6 characters for your password."),
 });
 
+export const signUpInputSchema = authInputSchema.extend({
+  mode: z.literal("signUp"),
+  /** 13 or older, with a parent's or guardian's OK if under 18. */
+  ageConfirmed: z.literal(true, {
+    error: "Check the age box to create an account.",
+  }),
+});
+
 export const chatInputSchema = z.object({
   projectId: z.string().uuid(),
   message: z.string().trim().min(1).max(8000),

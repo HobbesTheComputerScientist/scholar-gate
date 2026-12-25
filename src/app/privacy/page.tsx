@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Privacy and AI | Research Coach" };
 const SECTIONS = [
   {
     title: "What we save",
-    body: "Your email if you make an account, and what you write in your projects: topics, answers, saved papers, and chats with the coach. We use it to run the app. There are no ads.",
+    body: "Your email and when you confirmed your age, if you make an account, and what you write in your projects: topics, answers, saved papers, and chats with the coach. We use it to run the app. There are no ads.",
   },
   {
     title: "Who else sees it",
@@ -43,8 +43,8 @@ export default function PrivacyPage() {
           </section>
         ))}
         <p className="text-sm text-slate-400">
-          Research Coach is in beta. If you&apos;re under 18, check with a parent, guardian, or
-          teacher before you make an account.
+          Research Coach is in beta. It&apos;s for people 13 and older. If you&apos;re under
+          18, you need a parent&apos;s or guardian&apos;s permission to make an account.
         </p>
       </main>
     </div>
