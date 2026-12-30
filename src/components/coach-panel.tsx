@@ -1,10 +1,11 @@
 "use client";
 
 import { ArrowUp } from "lucide-react";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraft } from "@/lib/client/use-draft";
 import type { ChatMessage, ProposedPatch } from "@/lib/db/types";
 import type { StepId } from "@/lib/phases/steps";
 import { LogoMark } from "@/src/components/logo";
@@ -23,6 +24,7 @@ const STARTERS: Record<StepId, string[]> = {
 };
 
 export function CoachPanel({
+  projectId,
   topic,
   step,
   messages,
@@ -35,6 +37,7 @@ export function CoachPanel({
   onSend,
   onResolve,
 }: {
+  projectId: string;
   topic: string;
   step: StepId;
   messages: ChatMessage[];
@@ -49,7 +52,7 @@ export function CoachPanel({
   onSend: (message: string) => void;
   onResolve: (id: string, action: "accepted" | "rejected") => void;
 }) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useDraft(`chat-${projectId}`);
   const list = useRef<HTMLDivElement>(null);
   const lastId = messages.at(-1)?.id;
   const following = useRef(true);

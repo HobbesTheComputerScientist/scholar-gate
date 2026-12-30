@@ -387,6 +387,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
             )}
           >
             <CoachPanel
+              projectId={projectId}
               topic={project.state.interest}
               step={step}
               messages={messages}

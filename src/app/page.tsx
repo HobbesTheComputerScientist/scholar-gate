@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api, messageOf } from "@/lib/client/api";
+import { clearDrafts } from "@/lib/client/use-draft";
 import { EXPERIENCE_LEVEL_LABELS, type ExperienceLevel, type Project } from "@/lib/db/types";
 import { currentStep, type Step } from "@/lib/phases/steps";
 import { AuthModal, type AuthMode } from "@/src/components/auth-modal";
@@ -154,6 +155,7 @@ export default function HomePage() {
 
   async function handleSignOut() {
     await api("/api/auth", { body: { mode: "signOut" } }).catch(() => undefined);
+    clearDrafts();
     setItems([]);
     await load();
   }

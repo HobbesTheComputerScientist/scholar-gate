@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api, messageOf } from "@/lib/client/api";
+import { clearDrafts } from "@/lib/client/use-draft";
 import { ErrorNote, Working } from "@/src/components/ui-bits";
 
 /** Download or delete everything, on the privacy page. */
@@ -52,6 +53,7 @@ export function YourData() {
         method: "DELETE",
         body: { confirm: "delete" },
       });
+      clearDrafts();
       setAsking(false);
       setDone(
         result.account

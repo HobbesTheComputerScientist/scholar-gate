@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { QuestionReview } from "@/lib/ai/study-aids";
 import { api, messageOf } from "@/lib/client/api";
+import { dropDrafts, useDraft } from "@/lib/client/use-draft";
 import { SYNTHESIS_TARGET, answerFor, findDiscussion } from "@/lib/discussions";
 import { cn } from "@/lib/utils";
 import { AiNote, Chip, ErrorNote, FieldLabel, StepIntro, Working } from "@/src/components/ui-bits";
@@ -24,9 +25,9 @@ export function QuestionStep() {
   const { state } = project;
   // Their own words from comparing papers: the natural start of a gap.
   const missing = answerFor(findDiscussion(state, "synthesis", SYNTHESIS_TARGET), "gap");
-  const [question, setQuestion] = useState(state.chosenQuestion ?? "");
-  const [gap, setGap] = useState(state.noveltyClaim ?? "");
-  const [why, setWhy] = useState(decisions.at(-1)?.rationale ?? "");
+  const [question, setQuestion] = useDraft(`question-${project.id}`, state.chosenQuestion ?? "");
+  const [gap, setGap] = useDraft(`gap-${project.id}`, state.noveltyClaim ?? "");
+  const [why, setWhy] = useDraft(`why-${project.id}`, decisions.at(-1)?.rationale ?? "");
   const [review, setReview] = useState<{ of: string; review: QuestionReview } | null>(null);
   const [busy, setBusy] = useState<"review" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +61,7 @@ export function QuestionStep() {
     setError(null);
     try {
       await api(`/api/projects/${project.id}/question`, { body: { question, gap, why } });
+      dropDrafts(`question-${project.id}`, `gap-${project.id}`, `why-${project.id}`);
       await reload();
       goTo("plan");
     } catch (saveError) {
