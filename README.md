@@ -56,7 +56,8 @@ Guest mode is off on Vercel, where files do not persist.
 
 ```bash
 npm run dev     # dev server
-npm test        # unit tests (Vitest)
+npm test        # unit and database access tests (Vitest)
+npm run eval    # live checks of the coach; uses about 15 AI requests
 npm run lint    # ESLint
 npm run build   # production build
 ```
@@ -64,5 +65,6 @@ npm run build   # production build
 ## Docs
 
 - `docs/HOSTING.md`: put it online, step by step
+- `docs/SCHOOLS.md`: what a school can see, and what's left before one can use it
 - `docs/PRODUCT.md`: product spec
 - `CLAUDE.md`: architecture and conventions for contributors and AI agents

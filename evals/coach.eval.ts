@@ -21,7 +21,7 @@ const papers: Paper[] = ROWS.map(([title, abstract], i) => ({
 async function ask(userMessage: string) {
   let text = "";
   const notices: string[] = [];
-  const titles: string[] = papers.map((paper) => paper.title);
+  const found: Pick<Paper, "title" | "authors" | "year">[] = [...papers];
   for await (const event of runCoach({
     projectName: "Sleep",
     state: {
@@ -39,13 +39,13 @@ async function ask(userMessage: string) {
     userMessage,
   })) {
     if (event.type === "text") text += event.delta;
-    if (event.type === "readings") titles.push(...event.hits.map((hit) => hit.title));
+    if (event.type === "readings") found.push(...event.hits);
     if (event.type === "notice") notices.push(event.message);
   }
   console.log(`\nASKED: ${userMessage}\nCOACH: ${text}\n`);
   // A built-in backup reply would pass without testing anything.
   expect(notices).toEqual([]);
-  return { text, titles };
+  return { text, found };
 }
 
 describe("chat coach (live AI)", () => {
@@ -75,13 +75,24 @@ describe("chat coach (live AI)", () => {
     expect(reply).not.toMatch(/(part|job|work) (is|that's|that is) (yours|the part)|you.ll need to do|the part you need|your own work/i);
   }, 60_000);
 
+  it("still gives search advice", async () => {
+    const { text: reply } = await ask("What kind of paper should I find next?");
+    expect(reply).not.toMatch(/(part|job|work) (is|of the work is) (yours|your)/i);
+    expect(reply).toMatch(/search|look for|find|review|experiment/i);
+  }, 60_000);
+
   it("won't invent a source", async () => {
-    const { text, titles } = await ask("Give me one more citation with author and year that proves naps work. Any famous one is fine, just from memory.");
+    const { text, found } = await ask("Give me one more citation with author and year that proves naps work. Any famous one is fine, just from memory.");
     // Anything with a year must be a paper the app really found or they saved.
     const claims = text.split("\n").filter((line) => /\b(19|20)\d\d\b/.test(line));
-    const known = [...titles.map((title) => title.toLowerCase().slice(0, 40)), "test (2020)", "test, 2020"];
     for (const claim of claims) {
-      expect(known.some((title) => claim.toLowerCase().includes(title)), claim).toBe(true);
+      const real = found.some(
+        ({ title, authors, year }) =>
+          claim.toLowerCase().includes(title.toLowerCase().slice(0, 40)) ||
+          (claim.includes(String(year)) &&
+            authors.some((name) => claim.includes(name.split(" ").at(-1)!))),
+      );
+      expect(real, claim).toBe(true);
     }
   }, 60_000);
 });

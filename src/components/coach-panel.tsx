@@ -17,7 +17,7 @@ const STARTERS: Record<StepId, string[]> = {
   learn: ["Explain that more simply", "Give me a real-life example", "Challenge me on this", "Find me a video or article"],
   ideas: ["Help me brainstorm", "Poke holes in my idea", "What makes a question researchable?", "Is my idea too big?"],
   quiz: ["Review the lesson with me", "Ask me a practice question"],
-  papers: ["What am I missing?", "Do my papers disagree?", "Suggest some papers", "How do I read a research paper?"],
+  papers: ["What kind of paper should I find next?", "Help me compare two papers", "Suggest some papers", "How do I read a research paper?"],
   question: ["What is a research gap?", "Do my papers already answer this?", "Is this doable for me?"],
   plan: ["What should I do next?", "What could go wrong with my idea?"],
 };
@@ -29,6 +29,7 @@ export function CoachPanel({
   patches,
   busyPatchId,
   notices,
+  failed,
   sending,
   visible,
   onSend,
@@ -40,6 +41,8 @@ export function CoachPanel({
   patches: ProposedPatch[];
   busyPatchId: string | null;
   notices: string[];
+  /** A message that got no answer. */
+  failed: string | null;
   sending: boolean;
   /** On phones the chat is a tab; it can only scroll once it is showing. */
   visible: boolean;
@@ -127,6 +130,11 @@ export function CoachPanel({
             {notice}
           </p>
         ))}
+        {failed && !sending ? (
+          <Button size="sm" variant="outline" onClick={() => onSend(failed)}>
+            Send it again
+          </Button>
+        ) : null}
       </div>
 
       {patches.length > 0 ? (

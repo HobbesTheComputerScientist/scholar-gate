@@ -98,7 +98,7 @@ export function discussPrompt(
   // Each paper is questioned from a different angle.
   const goal = (step: Lens) =>
     discussion.kind === "paper" && step.id === "trust"
-      ? `${step.goal} For this paper, ask about ${critiqueAngle(state, papers, discussion.targetId).ask}. Any other sound criticism of the study also counts as solid. "It seems reliable" or "scientists did it" without a reason does not.`
+      ? `${step.goal} ANY one sound criticism of the study, on any aspect, with a reason, is "solid", even if the question asked about something else. "It seems reliable" or "scientists did it" is not a reason. When YOU write a question for this step, ask about ${critiqueAngle(state, papers, discussion.targetId).ask}.`
       : step.goal;
   const lens = lenses[index];
   const next = lenses[index + 1];

@@ -28,7 +28,12 @@ shadcn/ui, Supabase (auth + Postgres + RLS), Groq (primary) and Google Gemini
 - Papers step needs 5 saved, 5 discussed (`PAPERS_NEEDED`), and the papers
   compared with each other (`state.synthesis`) before a question
   can be chosen; the server enforces it (`canChooseQuestion`).
-- All tables use RLS scoped to `auth.uid()`.
+- All tables use RLS scoped to `auth.uid()`. School tables (`0004_schools.sql`,
+  not used by the app yet) add roles; see `docs/SCHOOLS.md`. Any new table needs
+  a test in `supabase/tests/`.
+- On Vercel, never fall back to local storage: throw `DatabaseUnavailableError`.
+- Gemini stays off when hosted (`getGeminiApiKey`): its terms bar under-18 apps.
+- After changing a coach prompt, run `npm run eval` and read the replies.
 - Validate API input and tool output with zod.
 - Change project state only through `repo.mutateProjectState(edit)`; `edit`
   may run again on a conflict, so keep it pure.
@@ -39,7 +44,7 @@ shadcn/ui, Supabase (auth + Postgres + RLS), Groq (primary) and Google Gemini
 src/app/page.tsx                 home: topic box, guest start, project list
 src/app/projects/[id]/page.tsx   workspace
 src/app/api/
-  auth  me                       sign-in, guest mode, session + storage mode
+  auth  me  me/data              sign-in, session + storage mode, export / delete
   chat                           SSE coach reply
   angles                         narrower topics for a broad interest
   papers  papers/[id]            save (full hit or OpenAlex id) / tag / remove
@@ -75,6 +80,9 @@ lib/ai/study-aids.ts             lesson, angles, paper explainer, question revie
 lib/ai/json.ts groq.ts gemini.ts providers
 lib/papers/  lib/patches/        OpenAlex client / applying edits + suggestions
 lib/plan.ts                      the finished plan as Markdown
+lib/account.ts                   download or delete all of a person's data
+evals/                           live coach checks (`npm run eval`)
+supabase/tests/                  migrations and access rules on a real Postgres
 lib/summaries/rolling.ts         recap every 20 messages
 ```
 
@@ -129,7 +137,8 @@ Accepting a suggestion only adds to lists (`applySuggestion`), since it may be
 older than the student's latest edits.
 
 **Groq free tier:** about 8,000 tokens a minute and 100 requests per model.
-Reserved output (`max_completion_tokens`) counts, so keep it small.
+Reserved output (`max_completion_tokens`) counts, so keep it small. When every
+model is over its limit, `AiBusyError` carries the real wait to the student.
 `firstThatWorks` rotates three models and waits up to 12 s for a short limit.
 Simple rewrites pass `light: true` to use the smaller model.
 
@@ -159,7 +168,8 @@ explanations: keep it that way. No offline fallback.
 
 `searchOpenAlex(query, { mode, limit })`: `general`, `foundational` (reranked
 by citations), `conflicting` (adds critique terms). Saved hits use
-`source: "openalex"` and the short work id. `source` keeps older values so old
+`source: "openalex"` and the short work id. Lookups are cached for an hour and
+retried once (`lib/papers/cache.ts`). `source` keeps older values so old
 rows load.
 
 ## Environment

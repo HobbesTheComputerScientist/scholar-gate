@@ -68,6 +68,8 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
   const [view, setView] = useState<"step" | "coach">("step");
   const [sending, setSending] = useState(false);
   const [notices, setNotices] = useState<string[]>([]);
+  /** A message the coach never answered, so it can be sent again. */
+  const [failed, setFailed] = useState<string | null>(null);
   const [busyPatchId, setBusyPatchId] = useState<string | null>(null);
   const main = useRef<HTMLElement>(null);
   const saves = useRef(0);
@@ -181,6 +183,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
     });
     const replyId = `reply-${now}`;
     setSending(true);
+    setFailed(null);
     setNotices([]);
     setData((current) =>
       current
@@ -219,13 +222,18 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
           setNotices((current) => [...current, `I updated ${what} for you.`]);
         } else if (event.type === "error") {
           console.error("[chat]", event.message);
-          if (!gotText) addToReply("Sorry, I couldn't answer that. Please try again in a minute.");
+          if (gotText) return;
+          addToReply("Sorry, I couldn't answer that.");
+          setFailed(message);
         }
       });
       // The server has the final reply, suggestions, and any profile changes.
       if (gotText) await reload();
     } catch (sendError) {
-      if (!gotText) addToReply(`Sorry, that didn't go through. ${messageOf(sendError)}`);
+      if (!gotText) {
+        addToReply(`Sorry, that didn't go through. ${messageOf(sendError)}`);
+        setFailed(message);
+      }
     } finally {
       setSending(false);
     }
@@ -317,6 +325,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
               patches={patches}
               busyPatchId={busyPatchId}
               notices={notices}
+              failed={failed}
               sending={sending}
               visible={view === "coach"}
               onSend={(message) => void send(message)}
