@@ -10,7 +10,7 @@ import { useDraft } from "@/lib/client/use-draft";
 import type { DiscussionKind, Project } from "@/lib/db/types";
 import { LENSES, findDiscussion } from "@/lib/discussions";
 import { cn } from "@/lib/utils";
-import { ErrorNote, Working } from "@/src/components/ui-bits";
+import { AiNote, ErrorNote, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
 
 /** A guided back-and-forth with the coach about one idea or one paper. */
@@ -83,6 +83,8 @@ export function DiscussionThread({
           </p>
         </div>
       ))}
+
+      {turns.length > 0 ? <AiNote /> : null}
 
       {next ? (
         <form className="space-y-3" onSubmit={(event) => void send(event)}>

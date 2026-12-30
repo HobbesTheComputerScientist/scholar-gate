@@ -8,7 +8,7 @@ import type { QuestionReview } from "@/lib/ai/study-aids";
 import { api, messageOf } from "@/lib/client/api";
 import { SYNTHESIS_TARGET, answerFor, findDiscussion } from "@/lib/discussions";
 import { cn } from "@/lib/utils";
-import { Chip, ErrorNote, FieldLabel, StepIntro, Working } from "@/src/components/ui-bits";
+import { AiNote, Chip, ErrorNote, FieldLabel, StepIntro, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
 
 const VERDICTS: Record<QuestionReview["tests"][number]["verdict"], string> = {
@@ -138,6 +138,9 @@ export function QuestionStep() {
               <span className="font-medium text-sky-300">Think about: </span>
               {review.review.nextStep}
             </p>
+            <AiNote>
+              This feedback is from an AI that hasn&apos;t read every study, so it can be wrong. You decide.
+            </AiNote>
           </div>
         ) : null}
       </section>

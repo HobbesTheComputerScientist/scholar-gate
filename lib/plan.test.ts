@@ -22,6 +22,14 @@ describe("buildPlan", () => {
             { id: "1", text: "Do naps help recall?", notes: "" },
             { id: "2", text: "Does caffeine hurt sleep?", notes: "" },
           ],
+          synthesis: {
+            kind: "synthesis",
+            targetId: "papers",
+            next: null,
+            turns: [
+              { lens: "gap", question: "q", answer: "Nobody tested homework", feedback: "f", effort: "solid" },
+            ],
+          },
           discussions: [
             {
               kind: "paper",
@@ -40,9 +48,11 @@ describe("buildPlan", () => {
     expect(plan).toContain("## My research question\n\nDo naps help recall?");
     expect(plan).toContain("Ann Lee, Bo Diaz (2020). Sleep and memory. https://doi.org/10.1/x");
     expect(plan).toContain("  - **What it says:** Sleep helps memory");
+    expect(plan).toContain("## How my papers fit together\n\n- **What's missing:** Nobody tested homework");
     expect(plan).toContain("I nap daily.");
     expect(plan).toContain("- Does caffeine hurt sleep?");
     expect(plan.match(/Do naps help recall\?/g)).toHaveLength(1);
     expect(plan).not.toContain("My limits");
+    expect(plan).toMatch(/## How I used AI\n\nI used Research Coach, an AI tutor/);
   });
 });

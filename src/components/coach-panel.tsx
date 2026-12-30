@@ -82,7 +82,7 @@ export function CoachPanel({
         <LogoMark className="size-7" />
         <div>
           <h2 className="text-sm font-semibold leading-tight">Your coach</h2>
-          <p className="text-xs text-slate-400">Ask anything, any time</p>
+          <p className="text-xs text-slate-400">An AI tutor. It can make mistakes.</p>
         </div>
       </header>
 

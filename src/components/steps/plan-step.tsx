@@ -78,6 +78,13 @@ export function PlanStep() {
       </article>
 
       {step.done ? (
+        <p className="text-sm leading-relaxed text-slate-300 print:hidden">
+          Your plan ends with a note about using AI. Keep it when you share your plan, and check your
+          school&apos;s rules about AI before you turn anything in.
+        </p>
+      ) : null}
+
+      {step.done ? (
         <section className="space-y-2 print:hidden">
           <h3 className="font-medium">What next?</h3>
           <div className="flex flex-wrap gap-2">

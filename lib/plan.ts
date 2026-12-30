@@ -40,7 +40,14 @@ function notes(
     .join("\n");
 }
 
-/** The student's finished plan, built only from what they wrote and saved. */
+/** True for every project, whatever the student wrote. */
+const AI_NOTE =
+  "I used Research Coach, an AI tutor, to learn about my topic and get questions and feedback on my ideas. It is designed not to write my question, my notes, or my comparison of the papers for me. AI can make mistakes, so I should check important facts in the papers themselves.";
+
+/**
+ * The student's finished plan: what they wrote and saved, plus a short note
+ * saying that AI was used, so whoever reads it knows.
+ */
 export function buildPlan(
   project: Project,
   papers: Paper[],
@@ -91,5 +98,6 @@ export function buildPlan(
           .filter((text) => text.trim() !== state.chosenQuestion?.trim()),
       ),
     ),
+    ...section("How I used AI", state.chosenQuestion ? AI_NOTE : null),
   ].join("\n\n");
 }

@@ -71,6 +71,15 @@ export function FieldLabel({
   );
 }
 
+/** Goes beside every grade or piece of feedback the AI writes. */
+export function AiNote({ children }: { children?: ReactNode }) {
+  return (
+    <p className="text-xs leading-relaxed text-slate-400">
+      {children ?? "This feedback is from an AI and can be wrong. Trust the paper, or ask a teacher."}
+    </p>
+  );
+}
+
 /** Asks before something the student can't undo. Focus starts on the safe choice. */
 export function ConfirmBox({
   question,

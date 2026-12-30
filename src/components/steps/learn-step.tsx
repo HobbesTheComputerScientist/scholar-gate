@@ -18,7 +18,7 @@ import {
 } from "@/lib/db/types";
 import { isInterestSpecific } from "@/lib/phases/gates";
 import { cn } from "@/lib/utils";
-import { Chip, ConfirmBox, ErrorNote, StepIntro, Working } from "@/src/components/ui-bits";
+import { AiNote, Chip, ConfirmBox, ErrorNote, StepIntro, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
 
 export function LearnStep() {
@@ -454,6 +454,9 @@ function WrittenTask({ concept, guess }: { concept: KeyConcept; guess: string })
           <span className="font-medium text-sky-300">Coach: </span>
           {concept.feedback}
         </p>
+      ) : null}
+      {concept.feedback ? (
+        <AiNote>This lesson and feedback are from an AI and can be wrong. Check with the links above or a teacher.</AiNote>
       ) : null}
       {showForm ? null : (
         <button
