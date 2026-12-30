@@ -71,6 +71,51 @@ describe("AI limits", () => {
     await expect(ask()).resolves.toEqual({ ok: true });
   });
 
+  it("doesn't bench a model for everyone because one request went wrong", async () => {
+    const used: string[] = [];
+    let broken = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => {
+        const { model } = JSON.parse(String(init.body)) as { model: string };
+        used.push(model);
+        return Promise.resolve(
+          broken && model === DEFAULT_GROQ_MODELS[0]
+            ? new Response("tool_use_failed", { status: 400 })
+            : Response.json({ choices: [{ message: { content: '{"ok":true}' } }] }),
+        );
+      }),
+    );
+    await expect(ask()).resolves.toEqual({ ok: true });
+    broken = false;
+    await ask();
+    expect(used).toEqual([DEFAULT_GROQ_MODELS[0], DEFAULT_GROQ_MODELS[1], DEFAULT_GROQ_MODELS[0]]);
+  });
+
+  it("asks each model once when the request itself is the problem", async () => {
+    const groq = vi.fn(async () => new Response("bad request", { status: 400 }));
+    vi.stubGlobal("fetch", groq);
+    await expect(ask()).rejects.toBeInstanceOf(AiBusyError);
+    expect(groq).toHaveBeenCalledTimes(DEFAULT_GROQ_MODELS.length);
+  });
+
+  it("skips a model that is out for the day while another has room", async () => {
+    const used: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => {
+        const { model } = JSON.parse(String(init.body)) as { model: string };
+        used.push(model);
+        return model === DEFAULT_GROQ_MODELS[2]
+          ? Promise.resolve(Response.json({ choices: [{ message: { content: '{"ok":true}' } }] }))
+          : limited("5h0m0s")();
+      }),
+    );
+    await ask();
+    await ask();
+    expect(used).toEqual([...DEFAULT_GROQ_MODELS, DEFAULT_GROQ_MODELS[2]]);
+  });
+
   it("sends the wait with the error, and never says to retry too soon", () => {
     const response = handleApiError(new AiBusyError(864_000));
     expect(response.status).toBe(503);

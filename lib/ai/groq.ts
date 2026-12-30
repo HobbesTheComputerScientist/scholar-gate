@@ -78,6 +78,17 @@ function markUnhealthy(model: string, error?: unknown) {
   if (limited) limitedUntil().set(model, until);
 }
 
+/**
+ * This one request went wrong (the model wrote a broken tool call or JSON, or
+ * the prompt was too long for it). The model itself is fine for everyone else.
+ */
+function onlyThisRequest(error: unknown): boolean {
+  return (
+    error instanceof SyntaxError ||
+    (error instanceof Error && /^Groq (400|413|422):/.test(error.message))
+  );
+}
+
 /** How long until any of these models is off its rate limit (0 if one is now). */
 function limitWaitMs(models: string[]): number {
   const now = Date.now();
@@ -93,6 +104,8 @@ async function firstThatWorks<T>(
   run: (model: string) => Promise<T>,
 ): Promise<T> {
   let lastError: unknown = null;
+  /** Models that answered but botched it: asking again would waste a request. */
+  const botched = new Set<string>();
   // Every model is over its limit for a while: asking again only adds delay.
   const wait = limitWaitMs(models());
   if (wait > MAX_WAIT_MS) {
@@ -100,6 +113,9 @@ async function firstThatWorks<T>(
   }
   for (let pass = 0; pass < 2; pass += 1) {
     for (const model of models()) {
+      // Knocking on a door that is known to be shut only adds delay.
+      if ((limitedUntil().get(model) ?? 0) > Date.now() + MAX_WAIT_MS) continue;
+      if (botched.has(model)) continue;
       const startedAt = Date.now();
       try {
         return await run(model);
@@ -110,12 +126,13 @@ async function firstThatWorks<T>(
             error instanceof Error ? error.message.slice(0, 160) : String(error)
           }`,
         );
-        if (!(error instanceof SyntaxError)) markUnhealthy(model, error);
+        if (onlyThisRequest(error)) botched.add(model);
+        else markUnhealthy(model, error);
       }
     }
     const soonest =
       Math.min(...models().map((m) => unhealthy().get(m) ?? 0)) - Date.now();
-    if (pass > 0 || soonest > MAX_WAIT_MS) break;
+    if (pass > 0 || soonest > MAX_WAIT_MS || models().every((m) => botched.has(m))) break;
     await new Promise((resolve) => setTimeout(resolve, Math.max(0, soonest)));
   }
   throw new GroqUnavailableError(lastError, limitWaitMs(models()));
