@@ -8,7 +8,7 @@ teaches and gives feedback; it never writes the paper.
 
 | Part 1: Get to know your topic | Part 2: Find your question |
 | --- | --- |
-| **Your topic**: say what you're curious about, get help narrowing it | **Find papers**: search OpenAlex, plan the search with the coach, save five, and discuss each one |
+| **Your topic**: say what you're curious about, get help narrowing it | **Find papers**: search OpenAlex, plan the search with the coach, save five, discuss each one, then compare them |
 | **Learn the basics**: five ideas at your level: guess, read, practice, get feedback, plus videos and articles | **Your question**: test it, name the gap, say why you picked it |
 | **Question ideas**: write two, then think one through with the coach | **Your plan**: print, copy, or download it with real references |
 | **Quiz**: 15 questions (12 multiple choice, 3 written), a new quiz on every try | |

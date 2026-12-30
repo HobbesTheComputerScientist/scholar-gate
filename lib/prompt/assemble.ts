@@ -6,7 +6,7 @@ import {
   type Paper,
   type ProjectState,
 } from "@/lib/db/types";
-import { LENSES, answerFor } from "@/lib/discussions";
+import { LENSES, SYNTHESIS_TARGET, answerFor, findDiscussion } from "@/lib/discussions";
 import { LEVELS } from "@/lib/ai/levels";
 import { currentStep, getSteps, type StepId } from "@/lib/phases/steps";
 
@@ -82,7 +82,7 @@ const STEP_BRIEFS: Record<StepId, string> = {
   quiz:
     "They are about to take a 15-question quiz on the lesson; every retry is a new quiz. Review ideas and ask practice questions, but if they paste a quiz question, give a nudge, not the answer.",
   papers:
-    "They need five saved papers and a discussion of each one (what it says, how convincing it is, what it means for their question). Be an active research partner: look at what their saved papers cover, name what is still missing (background, direct evidence, or a view that disagrees), and suggest the next search words. Ask what they make of a specific paper they saved. Point out where two of their papers seem to agree or clash, only from the excerpts, and ask them why that might be.",
+    "They need five saved papers and a discussion of each one (what it says, how convincing it is, what it means for their question), then to compare the papers with each other: where they agree, where they differ, and what is missing. The comparing is their job: never write a combined summary of their papers, even if they ask; pick two papers and ask what they notice instead. Be an active research partner: look at what their saved papers cover, name what is still missing (background, direct evidence, or a view that disagrees), and suggest the next search words. Ask what they make of a specific paper they saved. Name two of their papers worth putting side by side, using only the excerpts, and ask what is the same or different and why.",
   question:
     "They are choosing one question. Test it with them: is it clear, focused, doable with their limits, and not already settled by their saved papers? Ask what their papers leave unanswered.",
   plan:
@@ -111,11 +111,12 @@ function formatPapers(papers: Paper[]): string {
 
 function formatDiscussions(state: ProjectState, papers: Paper[]): string {
   return formatList(
-    state.discussions.flatMap((discussion) => {
-      const about =
-        discussion.kind === "idea"
-          ? state.candidateQuestions.find((q) => q.id === discussion.targetId)?.text
-          : papers.find((p) => p.externalId === discussion.targetId)?.title;
+    [...state.discussions, findDiscussion(state, "synthesis", SYNTHESIS_TARGET)].flatMap((discussion) => {
+      const about = {
+        idea: () => state.candidateQuestions.find((q) => q.id === discussion.targetId)?.text,
+        paper: () => papers.find((p) => p.externalId === discussion.targetId)?.title,
+        synthesis: () => "Their papers compared with each other",
+      }[discussion.kind]();
       const said = LENSES[discussion.kind].flatMap((lens) => {
         const answer = answerFor(discussion, lens.id);
         return answer ? [`${lens.label}: "${answer.slice(0, MAX_ANSWER_CHARS)}"`] : [];

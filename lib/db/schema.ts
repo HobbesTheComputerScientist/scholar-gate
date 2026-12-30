@@ -3,6 +3,7 @@ import { z } from "zod";
 import { PAPER_SEARCH_MODES } from "@/lib/papers/openalex";
 
 import {
+  DISCUSSION_KINDS,
   EFFORTS,
   EXPERIENCE_LEVELS,
   MILESTONES,
@@ -77,7 +78,7 @@ export const keyConceptSchema = z.object({
 });
 
 const discussionSchema = z.object({
-  kind: z.enum(["idea", "paper"]),
+  kind: z.enum(DISCUSSION_KINDS),
   targetId: z.string(),
   turns: z.array(
     z.object({
@@ -110,6 +111,7 @@ export const projectStateSchema = z.object({
   milestones: milestonesSchema,
   keyConcepts: z.array(keyConceptSchema).default([]),
   discussions: z.array(discussionSchema).default([]),
+  synthesis: discussionSchema.nullable().default(null),
   studentTakeaways: stringList.default([]),
   identifiedGaps: stringList.default([]),
   conflictingEvidenceNotes: stringList.default([]),
@@ -286,7 +288,7 @@ export const lessonResponseSchema = z.object({
 });
 
 export const discussInputSchema = z.object({
-  kind: z.enum(["idea", "paper"]),
+  kind: z.enum(DISCUSSION_KINDS),
   targetId: z.string().min(1),
   /** The question being answered, so two open tabs can't mix up answers. */
   question: z.string().min(1).max(2000),

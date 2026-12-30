@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { emptyProjectState, type Effort } from "@/lib/db/types";
 import {
+  SYNTHESIS_TARGET,
   advanceDiscussion,
   answerFor,
   findDiscussion,
   isDiscussed,
+  isSynthesized,
   saveDiscussion,
 } from "@/lib/discussions";
 
@@ -47,5 +49,15 @@ describe("discussions", () => {
     const shrug = answer(["some", "none"]);
     expect(shrug.next?.lens).toBe("trust");
     expect(answerFor(shrug, "claim")).toBe("answer 0");
+  });
+
+  it("keeps the comparison of papers apart from the other discussions", () => {
+    const state = emptyProjectState();
+    const start = findDiscussion(state, "synthesis", SYNTHESIS_TARGET);
+    expect(start.next?.lens).toBe("agree");
+    const saved = saveDiscussion(state, { ...start, next: null });
+    expect(saved.discussions).toEqual([]);
+    expect(isSynthesized(state)).toBe(false);
+    expect(isSynthesized(saved)).toBe(true);
   });
 });

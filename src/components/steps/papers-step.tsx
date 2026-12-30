@@ -8,13 +8,20 @@ import { Input } from "@/components/ui/input";
 import type { PaperExplanation, SearchPlan } from "@/lib/ai/study-aids";
 import { api, messageOf } from "@/lib/client/api";
 import type { Paper, PaperStance } from "@/lib/db/types";
-import { discussedPapers, isDiscussed } from "@/lib/discussions";
+import {
+  LENSES,
+  SYNTHESIS_TARGET,
+  answerFor,
+  discussedPapers,
+  findDiscussion,
+  isDiscussed,
+} from "@/lib/discussions";
 import {
   DEFAULT_STANCE_FOR_MODE,
   type PaperHit,
   type PaperSearchMode,
 } from "@/lib/papers/openalex";
-import { PAPERS_NEEDED } from "@/lib/phases/gates";
+import { PAPERS_NEEDED, canSynthesize } from "@/lib/phases/gates";
 import { DiscussionThread } from "@/src/components/discussion";
 import { Chip, ErrorNote, FieldLabel, StepIntro, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
@@ -86,7 +93,8 @@ export function PapersStep() {
   return (
     <div className="space-y-8">
       <StepIntro title="Find real studies">
-        Find five papers that help with your questions, and talk each one over with your coach. You
+        Find five papers that help with your questions, talk each one over with your coach, then
+        compare them. You
         don&apos;t have to read every word: start with the summary, or tap &ldquo;Explain simply&rdquo;.
       </StepIntro>
 
@@ -433,7 +441,54 @@ function SavedPapers({
           ))}
         </ul>
       )}
+      {canSynthesize(project.state, papers) ? <ComparePapers /> : null}
       {done ? <Button onClick={() => goTo("question")}>Next: choose your question</Button> : null}
+    </section>
+  );
+}
+
+/** Opens once enough papers are discussed: the student puts them side by side. */
+function ComparePapers() {
+  const { project, papers } = useWorkspace();
+  const rows = discussedPapers(project.state, papers);
+  return (
+    <section className="space-y-3 border-t border-slate-800 pt-6" aria-labelledby="compare-heading">
+      <div className="space-y-1">
+        <h3 id="compare-heading" className="font-medium">
+          Now put your papers side by side
+        </h3>
+        <p className="text-sm leading-relaxed text-slate-300">
+          This is where new questions come from. Look for where your papers agree, where they differ,
+          and what none of them answers. Your coach will ask, but the ideas have to be yours.
+        </p>
+      </div>
+      <details className="text-sm" open={!isDiscussed(project.state, "synthesis", SYNTHESIS_TARGET)}>
+        <summary className="cursor-pointer text-sky-300">Your notes on each paper</summary>
+        <ul className="mt-2 max-h-80 space-y-3 overflow-y-auto pr-2">
+          {rows.map((paper) => {
+            const notes = findDiscussion(project.state, "paper", paper.externalId);
+            return (
+              <li key={paper.id} className="space-y-0.5 leading-relaxed">
+                <p className="font-medium">{paper.title}</p>
+                {LENSES.paper.slice(0, 2).map((lens) => {
+                  const said = answerFor(notes, lens.id);
+                  return said ? (
+                    <p key={lens.id} className="break-words text-slate-300">
+                      <span className="text-slate-400">{lens.label}: </span>
+                      {said}
+                    </p>
+                  ) : null;
+                })}
+              </li>
+            );
+          })}
+        </ul>
+      </details>
+      <DiscussionThread
+        kind="synthesis"
+        targetId={SYNTHESIS_TARGET}
+        finished="You compared your papers yourself. Your notes will be in your plan."
+      />
     </section>
   );
 }

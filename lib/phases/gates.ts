@@ -1,5 +1,5 @@
 import type { Paper, ProjectState } from "@/lib/db/types";
-import { discussedPapers, isDiscussed } from "@/lib/discussions";
+import { discussedPapers, isDiscussed, isSynthesized } from "@/lib/discussions";
 
 export type GateCheck = {
   id: string;
@@ -79,6 +79,11 @@ export function evaluateFindQuestionGates(
       passed: discussedPapers(state, papers).length >= PAPERS_NEEDED,
     },
     {
+      id: "synthesis",
+      label: "Compare your papers with each other",
+      passed: isSynthesized(state),
+    },
+    {
       id: "question",
       label: "Choose your research question",
       passed: (state.chosenQuestion ?? "").trim().length >= 20,
@@ -108,7 +113,12 @@ export function canChooseQuestion(
   const checks = evaluateFindQuestionGates(state, papers, decisionCount);
   const passed = (...ids: string[]) =>
     checks.every((check) => check.passed || !ids.includes(check.id));
-  return passed("papers", "discussed") || passed("question", "novelty", "decision");
+  return passed("papers", "discussed", "synthesis") || passed("question", "novelty", "decision");
+}
+
+/** Comparing papers only makes sense once each one has been discussed. */
+export function canSynthesize(state: ProjectState, papers: Paper[]): boolean {
+  return discussedPapers(state, papers).length >= PAPERS_NEEDED;
 }
 
 export function canEnterFindQuestion(state: ProjectState): boolean {

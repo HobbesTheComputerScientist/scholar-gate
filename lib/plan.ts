@@ -1,5 +1,5 @@
-import type { Decision, Paper, Project } from "@/lib/db/types";
-import { LENSES, answerFor, findDiscussion } from "@/lib/discussions";
+import type { Decision, DiscussionKind, Paper, Project } from "@/lib/db/types";
+import { LENSES, SYNTHESIS_TARGET, answerFor, findDiscussion } from "@/lib/discussions";
 
 /** One reference line, close to APA style. */
 export function formatReference(paper: Paper): string {
@@ -27,7 +27,7 @@ const mine = (label: string) =>
 /** What the student said in a discussion, one indented line per lens. */
 function notes(
   project: Project,
-  kind: "idea" | "paper",
+  kind: DiscussionKind,
   targetId: string,
   indent = "",
 ): string {
@@ -82,6 +82,7 @@ export function buildPlan(
         })
         .join("\n"),
     ),
+    ...section("How my papers fit together", notes(project, "synthesis", SYNTHESIS_TARGET)),
     ...section(
       "Other questions I considered",
       bullets(

@@ -7,7 +7,7 @@ import type {
 } from "@/lib/db/types";
 
 /**
- * Guided discussions: three "lenses" per idea or paper, in order. The app
+ * Guided discussions: three "lenses" per idea, paper, or set of papers, in order. The app
  * decides when to move on; the model only judges answers and words questions.
  */
 
@@ -54,34 +54,58 @@ export const LENSES: Record<DiscussionKind, Lens[]> = {
       goal: "The student connects it to their own question: what it answers, what it leaves open, or how it agrees or clashes with another paper they saved.",
     },
   ],
+  synthesis: [
+    {
+      id: "agree",
+      label: "Where they agree",
+      goal: "The student names a point that at least two of their papers share, and says which papers.",
+    },
+    {
+      id: "differ",
+      label: "Where they differ",
+      goal: "The student names a way two papers differ (result, people studied, method, or measurement) and gives a possible reason for it.",
+    },
+    {
+      id: "gap",
+      label: "What's missing",
+      goal: "The student names something none of these papers settles (a group, place, comparison, or cause) and why it matters for their question.",
+    },
+  ],
 };
+
+/** There is one synthesis per project, so its target never changes. */
+export const SYNTHESIS_TARGET = "papers";
 
 /** Every discussion opens the same way, so starting one is instant. */
 export function openingQuestion(kind: DiscussionKind): { lens: string; question: string } {
-  return kind === "idea"
-    ? {
-        lens: "predict",
-        question: "Before you look anything up: what do you think the answer is, and what makes you think so?",
-      }
-    : {
-        lens: "claim",
-        question: "In your own words, what did these researchers look at, and what did they find?",
-      };
+  return OPENINGS[kind];
 }
+
+const OPENINGS: Record<DiscussionKind, { lens: string; question: string }> = {
+  idea: {
+    lens: "predict",
+    question: "Before you look anything up: what do you think the answer is, and what makes you think so?",
+  },
+  paper: {
+    lens: "claim",
+    question: "In your own words, what did these researchers look at, and what did they find?",
+  },
+  synthesis: {
+    lens: "agree",
+    question: "Look across your notes. What is one thing at least two of your papers agree on, and which papers are they?",
+  },
+};
 
 export function findDiscussion(
   state: ProjectState,
   kind: DiscussionKind,
   targetId: string,
 ): Discussion {
-  return (
-    state.discussions.find((d) => d.kind === kind && d.targetId === targetId) ?? {
-      kind,
-      targetId,
-      turns: [],
-      next: openingQuestion(kind),
-    }
-  );
+  const saved =
+    kind === "synthesis"
+      ? state.synthesis
+      : state.discussions.find((d) => d.kind === kind && d.targetId === targetId);
+  return saved ?? { kind, targetId, turns: [], next: openingQuestion(kind) };
 }
 
 export function isDiscussed(
@@ -90,6 +114,11 @@ export function isDiscussed(
   targetId: string,
 ): boolean {
   return findDiscussion(state, kind, targetId).next === null;
+}
+
+/** The student has compared their papers with each other. */
+export function isSynthesized(state: ProjectState): boolean {
+  return isDiscussed(state, "synthesis", SYNTHESIS_TARGET);
 }
 
 export function discussedPapers(state: ProjectState, papers: Paper[]): Paper[] {
@@ -133,6 +162,7 @@ export function advanceDiscussion(
 }
 
 export function saveDiscussion(state: ProjectState, discussion: Discussion): ProjectState {
+  if (discussion.kind === "synthesis") return { ...state, synthesis: discussion };
   return {
     ...state,
     discussions: [

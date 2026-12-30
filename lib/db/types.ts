@@ -109,7 +109,9 @@ export type LearningLink = {
   url: string;
 };
 
-export type DiscussionKind = "idea" | "paper";
+export const DISCUSSION_KINDS = ["idea", "paper", "synthesis"] as const;
+/** "synthesis" compares all the saved papers with each other. */
+export type DiscussionKind = (typeof DISCUSSION_KINDS)[number];
 /** How much thinking an answer shows. */
 export const EFFORTS = ["none", "some", "solid"] as const;
 export type Effort = (typeof EFFORTS)[number];
@@ -122,7 +124,7 @@ export type DiscussionTurn = {
   effort: Effort;
 };
 
-/** A short back-and-forth about one question idea or one saved paper. */
+/** A short back-and-forth about one question idea, one saved paper, or all the papers together. */
 export type Discussion = {
   kind: DiscussionKind;
   /** The idea's id, or the paper's externalId (stable when projects move). */
@@ -147,6 +149,11 @@ export type ProjectState = {
   keyConcepts: KeyConcept[];
   /** Written only by the discuss route. */
   discussions: Discussion[];
+  /**
+   * Comparing the papers with each other. Kept apart from `discussions` so an
+   * older version of the app ignores it instead of failing to read the project.
+   */
+  synthesis: Discussion | null;
   /** Takeaways in the student's own words (never written by the coach). */
   studentTakeaways: string[];
   identifiedGaps: string[];
@@ -298,6 +305,7 @@ export function emptyProjectState(
     milestones: emptyMilestones(),
     keyConcepts: [],
     discussions: [],
+    synthesis: null,
     studentTakeaways: [],
     identifiedGaps: [],
     conflictingEvidenceNotes: [],

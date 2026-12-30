@@ -25,7 +25,8 @@ shadcn/ui, Supabase (auth + Postgres + RLS), Groq (primary) and Google Gemini
   accepts. Exception: `update_profile` fields are applied directly, except
   that a topic which is already specific is only replaced with their OK.
 - `lib/prompt/assemble.ts` stays a pure function with tests.
-- Papers step needs 5 saved and 5 discussed (`PAPERS_NEEDED`) before a question
+- Papers step needs 5 saved, 5 discussed (`PAPERS_NEEDED`), and the papers
+  compared with each other (`state.synthesis`) before a question
   can be chosen; the server enforces it (`canChooseQuestion`).
 - All tables use RLS scoped to `auth.uid()`.
 - Validate API input and tool output with zod.
@@ -149,7 +150,8 @@ explanations: keep it that way. No offline fallback.
   Links come only from `lib/learning-links.ts` (YouTube, Frontiers for Young
   Minds or review papers via OpenAlex, Wikipedia), never from the model.
 - `lib/discussions.ts` is the pure state machine for idea and paper
-  discussions (`state.discussions`, papers keyed by `externalId`);
+  discussions (`state.discussions`, papers keyed by `externalId`) and for
+  comparing papers (`state.synthesis`). The coach never writes the comparison;
   `lib/ai/discuss.ts` judges answers and words the next question.
 - Every AI route calls `guardAi(user.id)` (`lib/api/limit.ts`).
 

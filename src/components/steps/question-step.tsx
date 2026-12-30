@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { QuestionReview } from "@/lib/ai/study-aids";
 import { api, messageOf } from "@/lib/client/api";
+import { SYNTHESIS_TARGET, answerFor, findDiscussion } from "@/lib/discussions";
 import { cn } from "@/lib/utils";
 import { Chip, ErrorNote, FieldLabel, StepIntro, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
@@ -21,6 +22,8 @@ const GAP_FRAME = "The papers I found show ___, but they don't tell us ___.";
 export function QuestionStep() {
   const { project, decisions, reload, goTo, ask, coachBusy } = useWorkspace();
   const { state } = project;
+  // Their own words from comparing papers: the natural start of a gap.
+  const missing = answerFor(findDiscussion(state, "synthesis", SYNTHESIS_TARGET), "gap");
   const [question, setQuestion] = useState(state.chosenQuestion ?? "");
   const [gap, setGap] = useState(state.noveltyClaim ?? "");
   const [why, setWhy] = useState(decisions.at(-1)?.rationale ?? "");
@@ -147,6 +150,9 @@ export function QuestionStep() {
         />
         {gap.trim() ? null : (
           <div className="flex flex-wrap gap-2">
+            {missing ? (
+              <Chip onClick={() => setGap(missing)}>Start from what I wrote when I compared papers</Chip>
+            ) : null}
             <Chip onClick={() => setGap(GAP_FRAME)}>{GAP_FRAME}</Chip>
             <Chip
               disabled={coachBusy}

@@ -23,7 +23,10 @@ export async function POST(request: Request, context: Ctx) {
       repo.listDecisions(user.id, id),
     ]);
     if (!canChooseQuestion(project.state, papers, earlier.length)) {
-      return jsonError(`Save and discuss ${PAPERS_NEEDED} papers first.`, 400);
+      return jsonError(
+        `Save and discuss ${PAPERS_NEEDED} papers, then compare them, before you choose.`,
+        400,
+      );
     }
     const updated = await repo.mutateProjectState(user.id, id, (state) => ({
       ...state,
