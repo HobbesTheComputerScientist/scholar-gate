@@ -8,9 +8,10 @@ import {
   SYNTHESIS_TARGET,
   advanceDiscussion,
   findDiscussion,
+  saidElsewhere,
   saveDiscussion,
 } from "@/lib/discussions";
-import { isCopied } from "@/lib/own-words";
+import { isCopied, isRepeat } from "@/lib/own-words";
 import { PAPERS_NEEDED, canSynthesize, withUnlockedPhase } from "@/lib/phases/gates";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -23,6 +24,9 @@ const FROM_PAPER =
   "Most of this is word for word from a paper's summary. Close the summary and say it the way you'd tell a friend. Rough is fine.";
 const FROM_COACH =
   "This is mostly your coach's words. What do you think? Say it your own way, even if you're not sure.";
+
+const SAID_BEFORE =
+  "You said the same thing about another paper. What is true of this one in particular? Look for a detail in its summary.";
 
 /** One answer in the discussion of an idea, a paper, or all the papers together. */
 export async function POST(request: Request, context: Ctx) {
@@ -63,6 +67,13 @@ export async function POST(request: Request, context: Ctx) {
     const coach = [...said("assistant"), ...discussion.turns.map((turn) => turn.feedback)];
     const mine = [...said("user"), ...discussion.turns.map((turn) => turn.answer)];
     if (isCopied(input.answer, coach, mine)) return jsonError(FROM_COACH, 400);
+
+    if (
+      input.kind === "paper" &&
+      isRepeat(input.answer, saidElsewhere(state, input.targetId, discussion.next.lens))
+    ) {
+      return jsonError(SAID_BEFORE, 400);
+    }
 
     guardAi(user.id);
     const reply = await replyInDiscussion(state, discussion, papers, input.answer);

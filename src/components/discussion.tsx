@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { api, messageOf } from "@/lib/client/api";
 import { useDraft } from "@/lib/client/use-draft";
 import type { DiscussionKind, Project } from "@/lib/db/types";
-import { LENSES, findDiscussion } from "@/lib/discussions";
+import { LENSES, critiqueAngle, findDiscussion } from "@/lib/discussions";
 import { cn } from "@/lib/utils";
 import { AiNote, ErrorNote, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
@@ -24,7 +24,7 @@ export function DiscussionThread({
   /** Shown once every part is done. */
   finished: string;
 }) {
-  const { project, setProject } = useWorkspace();
+  const { project, papers, setProject } = useWorkspace();
   const discussion = findDiscussion(project.state, kind, targetId);
   const lenses = LENSES[kind];
   const { next, turns } = discussion;
@@ -91,6 +91,12 @@ export function DiscussionThread({
           <label htmlFor={field} className="block text-pretty font-medium leading-snug">
             {next.question}
           </label>
+          {kind === "paper" && next.lens === "trust" ? (
+            <p className="text-sm text-slate-400">
+              Practice for this paper: {critiqueAngle(project.state, papers, targetId).focus}. Any good
+              reason to doubt or trust it counts.
+            </p>
+          ) : null}
           <Textarea
             id={field}
             rows={3}

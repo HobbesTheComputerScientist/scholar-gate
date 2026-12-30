@@ -50,6 +50,19 @@ describe("work that isn't the student's own", () => {
     expect(jsonCompletion).toHaveBeenCalledOnce();
   });
 
+  it("asks for something new when a critique is reused on another paper", async () => {
+    const { id } = await readyProject(
+      { discussions: [talk("paper", "W0", "The sample was small."), { ...talk("paper", "W4"), turns: [], next: { lens: "trust", question: "How sure are you?" } }] },
+      1,
+    );
+    const answer = (text: string) =>
+      discuss(post({ kind: "paper", targetId: "W4", question: "How sure are you?", answer: text }), ctx(id));
+    const repeated = await answer("the sample was SMALL");
+    expect(repeated.status).toBe(400);
+    expect((await repeated.json()).error).toMatch(/another paper/);
+    expect((await answer("Grades can rise for other reasons, like easier tests.")).status).toBe(200);
+  });
+
   it("won't put the coach's sentence in the plan, but allows the student's own quoted back", async () => {
     const { id } = await readyProject({ synthesis: talk("synthesis", "papers") });
     const say = (role: "user" | "assistant", content: string) =>

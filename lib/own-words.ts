@@ -42,6 +42,12 @@ export function isCopied(answer: string, sources: string[], own: string[] = []):
   return copiedShare(answer, sources, own) > 0.6;
 }
 
+/** The same answer again, whatever its length, spelling, or punctuation. */
+export function isRepeat(answer: string, earlier: string[]): boolean {
+  const same = words(answer).join(" ");
+  return earlier.some((text) => words(text).join(" ") === same) || isCopied(answer, earlier);
+}
+
 /** Loose word forms: "napping", "naps", and "nap" all count as the same word. */
 const stem = (word: string) => word.replace(/(?:ing|ed|es|s)$/, "").slice(0, 5);
 const SMALL = new Set(

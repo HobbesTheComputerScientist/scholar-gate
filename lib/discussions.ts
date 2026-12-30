@@ -78,11 +78,11 @@ export const LENSES: Record<DiscussionKind, Lens[]> = {
  * different kinds of doubt instead of "the sample was small" five times.
  */
 export const CRITIQUE_ANGLES = [
-  { id: "sample", ask: "who was studied and how many, and who was left out" },
-  { id: "measure", ask: "how the main thing was measured, and what that measurement could miss or get wrong" },
-  { id: "confound", ask: "what else could have caused this result besides the explanation given" },
-  { id: "cause", ask: "whether the study shows that one thing causes the other or only that they go together, and how you can tell" },
-  { id: "limits", ask: "how far the result can be stretched: which people, places, or times it might not hold for" },
+  { id: "sample", focus: "who was studied, and who was left out", ask: "who was studied and how many, and who was left out" },
+  { id: "measure", focus: "how things were measured", ask: "how the main thing was measured, and what that measurement could miss or get wrong" },
+  { id: "confound", focus: "what else could explain the result", ask: "what else could have caused this result besides the explanation given" },
+  { id: "cause", focus: "whether one thing really causes the other", ask: "whether the study shows that one thing causes the other or only that they go together, and how you can tell" },
+  { id: "limits", focus: "who or where the result might not fit", ask: "how far the result can be stretched: which people, places, or times it might not hold for" },
 ] as const;
 
 /** The angle for this paper: moves on with each paper already discussed. */
@@ -93,6 +93,13 @@ export function critiqueAngle(
 ): (typeof CRITIQUE_ANGLES)[number] {
   const before = discussedPapers(state, papers).filter((p) => p.externalId !== targetId).length;
   return CRITIQUE_ANGLES[before % CRITIQUE_ANGLES.length];
+}
+
+/** What the student said about their other papers at the same step. */
+export function saidElsewhere(state: ProjectState, targetId: string, lens: string): string[] {
+  return state.discussions
+    .filter((row) => row.kind === "paper" && row.targetId !== targetId)
+    .flatMap((row) => row.turns.filter((turn) => turn.lens === lens).map((turn) => turn.answer));
 }
 
 /** There is one synthesis per project, so its target never changes. */
