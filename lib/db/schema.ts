@@ -309,12 +309,41 @@ export const explainPaperSchema = z.object({
   topic: z.string().trim().max(500).default(""),
 });
 
+/**
+ * Reads a saved project. If one part is damaged or from a newer version, only
+ * that part is dropped: falling back to an empty project would let the next
+ * save erase everything the student wrote.
+ */
 export function parseProjectState(value: unknown): ProjectState {
   const parsed = projectStateSchema.safeParse(value);
-  if (parsed.success) {
-    return parsed.data;
+  if (parsed.success) return parsed.data;
+  const empty = emptyProjectState();
+  if (!value || typeof value !== "object" || Array.isArray(value)) return empty;
+
+  const saved = value as Record<string, unknown>;
+  const dropped: string[] = [];
+  const rescued = Object.fromEntries(
+    Object.entries(projectStateSchema.shape).map(([key, schema]) => {
+      const whole = schema.safeParse(saved[key]);
+      if (whole.success) return [key, whole.data];
+      if (saved[key] !== undefined) dropped.push(key);
+      const items = saved[key];
+      return [
+        key,
+        Array.isArray(items)
+          ? items.flatMap((item) => {
+              const one = schema.safeParse([item]);
+              return one.success ? (one.data as unknown[]) : [];
+            })
+          : empty[key as keyof ProjectState],
+      ];
+    }),
+  ) as ProjectState;
+  if (dropped.length > 0) {
+    // Field names only: never log what a student wrote.
+    console.warn(`[db] Unreadable parts of a project were skipped: ${dropped.join(", ")}.`);
   }
-  return emptyProjectState();
+  return rescued;
 }
 
 export function validateToolOutput(tool: string, payload: unknown) {
