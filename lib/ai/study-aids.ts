@@ -4,12 +4,14 @@ import { z } from "zod";
 
 import { jsonCompletion, orBusy } from "@/lib/ai/json";
 import { LEVELS } from "@/lib/ai/levels";
+import { SYNTHESIS_TARGET, answerFor, findDiscussion } from "@/lib/discussions";
 import { linksForLesson } from "@/lib/learning-links";
 import { shuffled } from "@/lib/orient/ai-check";
 import {
   EFFORTS,
   EXPERIENCE_LEVEL_LABELS,
   type KeyConcept,
+  type Paper,
   type ProjectState,
 } from "@/lib/db/types";
 
@@ -276,18 +278,42 @@ const reviewSchema = z.object({
 });
 export type QuestionReview = z.infer<typeof reviewSchema>;
 
+/** A finished question in quotes: the AI wording it for them. */
+const QUOTED_QUESTION = /["“‘']\s*(?:how|what|why|who|when|where|which|do|does|did|is|are|can|to what)\b[^"”]{20,}\?\s*["”’']/i;
+
+/** Drops any sentence that hands over a reworded question. */
+export function withoutRewrites(text: string, question: string): string {
+  const safe = text
+    .split(/(?<=[.!?]["”’']?)\s+(?=["“‘']?[A-Z])/)
+    .filter((sentence) => !QUOTED_QUESTION.test(sentence) || sentence.includes(question.trim()));
+  return safe.join(" ").trim() || "Look at this part again. What exactly would you compare, and in whom?";
+}
+
+/** What the student learned from each paper, in their words, for the reviewer. */
+function evidence(state: ProjectState, papers: Paper[]): string {
+  const rows = papers.slice(0, 8).map((paper) => {
+    const said = answerFor(findDiscussion(state, "paper", paper.externalId), "claim");
+    return `- ${paper.title}${said ? `. Student's summary: ${said.slice(0, 180)}` : ""}`;
+  });
+  const gap = answerFor(findDiscussion(state, "synthesis", SYNTHESIS_TARGET), "gap");
+  return [
+    `Papers they saved:\n${rows.join("\n") || "(none)"}`,
+    `What they said is missing from those papers: ${gap?.slice(0, 300) ?? "(nothing yet)"}`,
+  ].join("\n");
+}
+
 /** Feedback on a student's question. Never rewrites it for them. */
 export function reviewQuestion(
   question: string,
   state: ProjectState,
-  paperTitles: string[],
+  papers: Paper[],
 ): Promise<QuestionReview> {
   return orBusy("question review", async () => {
     const raw = await jsonCompletion({
       user: [
         about(state),
         `Limits: ${state.constraints.join("; ") || "(none given)"}`,
-        `Papers they saved: ${paperTitles.join(" | ") || "(none)"}`,
+        evidence(state, papers),
         `Their research question: ${question}`,
       ].join("\n"),
       system: `You give honest, encouraging feedback on a student's research question. ${READER}
@@ -296,9 +322,9 @@ Judge it on exactly these four tests, in order: ${QUESTION_TESTS.join(", ")}.
 - Clear: would a stranger know exactly what is being compared and measured? If it says something "affects" something without saying compared to what, or uses a vague word like "better", it is at most "almost".
 - Focused: is it about one relationship or comparison, for a specific group or setting?
 - Doable: could this student answer it within the limits they listed?
-- Not already settled: is there likely still something to find out? Be honest that you can't be sure.
+- Not already settled: is there likely still something to find out? Compare it with what the student says their papers found and what they said is missing: if a paper already answers it, or the question doesn't match the gap they named, say which one and ask about it. Be honest that you can't be sure.
 For each: verdict ("good", "almost", or "needs work") and a one or two sentence comment on this specific question.
-nextStep: the single most useful improvement, phrased as a question for the student to think about.
+nextStep: the single most useful improvement, phrased as a question for the student to think about. Point at the weak spot; don't say what the better version would contain.
 Do NOT rewrite the question or offer an alternative wording; the student must do that. Return JSON only.`,
       schema: object({
         tests: list(
@@ -313,6 +339,11 @@ Do NOT rewrite the question or offer an alternative wording; the student must do
         nextStep: string,
       }),
     });
-    return reviewSchema.parse(raw);
+    const review = reviewSchema.parse(raw);
+    const clean = (words: string) => withoutRewrites(words, question);
+    return {
+      tests: review.tests.map((test) => ({ ...test, comment: clean(test.comment) })),
+      nextStep: clean(review.nextStep),
+    };
   });
 }
