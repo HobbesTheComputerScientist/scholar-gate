@@ -40,6 +40,37 @@ function notes(
     .join("\n");
 }
 
+const MAX_CHANGES = 3;
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/**
+ * Where a second look changed the student's answer: their first try next to
+ * their next one. A pasted-in finished answer has nothing to show here.
+ */
+function changes(project: Project, papers: Paper[]): string {
+  const { state } = project;
+  const about = (kind: DiscussionKind, id: string) =>
+    kind === "synthesis"
+      ? "Comparing my papers"
+      : kind === "paper"
+        ? papers.find((paper) => paper.externalId === id)?.title
+        : state.candidateQuestions.find((idea) => idea.id === id)?.text;
+  return [...(state.synthesis ? [state.synthesis] : []), ...state.discussions]
+    .flatMap((discussion) => {
+      const title = about(discussion.kind, discussion.targetId);
+      if (!title) return [];
+      return LENSES[discussion.kind].flatMap((lens) => {
+        const tries = discussion.turns.filter((turn) => turn.lens === lens.id && turn.effort !== "none");
+        if (tries.length < 2) return [];
+        return [
+          `- *${oneLine(title)}* (${mine(lens.label)})\n  - **First I wrote:** ${oneLine(tries[0].answer)}\n  - **After a question from the coach:** ${oneLine(tries.at(-1)!.answer)}`,
+        ];
+      });
+    })
+    .slice(0, MAX_CHANGES)
+    .join("\n");
+}
+
 /** True for every project, whatever the student wrote. */
 const AI_NOTE =
   "I used Research Coach, an AI tutor, to learn about my topic and get questions and feedback on my ideas. It is designed not to write my question, my notes, or my comparison of the papers for me. AI can make mistakes, so I should check important facts in the papers themselves.";
@@ -90,6 +121,7 @@ export function buildPlan(
         .join("\n"),
     ),
     ...section("How my papers fit together", notes(project, "synthesis", SYNTHESIS_TARGET)),
+    ...section("How my thinking changed", changes(project, papers)),
     ...section(
       "Other questions I considered",
       bullets(

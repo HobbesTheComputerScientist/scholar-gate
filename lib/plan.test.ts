@@ -53,6 +53,36 @@ describe("buildPlan", () => {
     expect(plan).toContain("- Does caffeine hurt sleep?");
     expect(plan.match(/Do naps help recall\?/g)).toHaveLength(1);
     expect(plan).not.toContain("My limits");
+    // One answer each, so there is no change to show.
+    expect(plan).not.toContain("How my thinking changed");
     expect(plan).toMatch(/## How I used AI\n\nI used Research Coach, an AI tutor/);
+  });
+
+  it("shows a first answer next to the better one that followed it", () => {
+    const turn = (answer: string, effort: "none" | "some" | "solid") => ({
+      lens: "trust", question: "q", answer, feedback: "COACH WORDS", effort,
+    });
+    const plan = buildPlan(
+      {
+        id: "x", userId: "u", name: "Sleep project", createdAt: "", updatedAt: "",
+        state: {
+          ...emptyProjectState(),
+          discussions: [
+            {
+              kind: "paper", targetId: "W1", next: null,
+              turns: [turn("idk", "none"), turn("It was small.", "some"), turn("They slept in a lab, not at home.", "solid")],
+            },
+            // A paper that was removed leaves nothing behind.
+            { kind: "paper", targetId: "GONE", next: null, turns: [turn("a", "some"), turn("b", "solid")] },
+          ],
+        },
+      },
+      [paper],
+      [],
+    );
+    expect(plan).toContain(
+      "## How my thinking changed\n\n- *Sleep and memory.* (How convincing it is)\n  - **First I wrote:** It was small.\n  - **After a question from the coach:** They slept in a lab, not at home.",
+    );
+    expect(plan).not.toMatch(/idk|COACH WORDS|GONE/);
   });
 });
