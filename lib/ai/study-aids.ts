@@ -231,6 +231,8 @@ const explainSchema = z.object({
   whatTheyDid: text,
   whatTheyFound: text,
   words: z.array(z.object({ term: text, meaning: text })).default([]),
+  /** Something to check in the paper itself. Asked, never answered. */
+  lookFor: z.string().trim().default(""),
 });
 export type PaperExplanation = z.infer<typeof explainSchema>;
 
@@ -250,12 +252,14 @@ Use ONLY what the title and abstract say. If the abstract does not say something
 - whatTheyDid: 1-2 sentences on the method.
 - whatTheyFound: 1-2 sentences on the main result.
 - words: up to 4 hard words from the abstract, each with a short plain meaning.
+- lookFor: one question, ending in a question mark, to keep in mind when they open the paper, about how this study was done (who took part, how something was measured, or what else could explain the result). Tie it to a detail in the abstract. Don't hint at the answer or say the study is weak or strong.
 Return JSON only.`,
       schema: object({
         inShort: string,
         whatTheyDid: string,
         whatTheyFound: string,
         words: list(object({ term: string, meaning: string }), 0, 4),
+        lookFor: string,
       }),
     });
     return explainSchema.parse(raw);

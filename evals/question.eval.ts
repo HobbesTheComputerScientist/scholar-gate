@@ -1,7 +1,7 @@
 /** Live check of "Check my question": `npm run eval`. */
 import { describe, expect, it } from "vitest";
 
-import { reviewQuestion } from "@/lib/ai/study-aids";
+import { explainPaper, reviewQuestion } from "@/lib/ai/study-aids";
 import { emptyProjectState, type Discussion, type Paper } from "@/lib/db/types";
 
 const ABSTRACT =
@@ -33,5 +33,12 @@ describe("study aids (live AI)", () => {
     expect(settled?.verdict).not.toBe("good");
     const all = [...review.tests.map((test) => test.comment), review.nextStep].join(" ");
     expect(all).not.toMatch(/you could (ask|write|phrase)|reword (it )?(as|to)|try ["“]/i);
+  }, 60_000);
+
+  it("explains a paper and asks about its method without judging it", async () => {
+    const said = await explainPaper({ title: paper.title, abstract: ABSTRACT, topic: "naps" });
+    console.log(JSON.stringify(said, null, 1));
+    expect(said.lookFor).toMatch(/\?$/);
+    expect(said.lookFor).not.toMatch(/too small|only 60|biased|weak|limitation/i);
   }, 60_000);
 });

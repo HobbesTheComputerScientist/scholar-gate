@@ -296,8 +296,15 @@ function Explanation({ explanation }: { explanation: PaperExplanation }) {
           ))}
         </dl>
       ) : null}
+      {explanation.lookFor.includes("?") ? (
+        <p>
+          <span className="font-medium text-amber-200">Look for this in the paper: </span>
+          {explanation.lookFor}
+        </p>
+      ) : null}
       <p className="text-xs text-slate-400">
-        Written by AI from the paper&apos;s summary. Check the paper before you rely on it.
+        Written by AI from the paper&apos;s summary. Check the paper before you rely on it,
+        and use your own words when you discuss it.
       </p>
     </div>
   );
