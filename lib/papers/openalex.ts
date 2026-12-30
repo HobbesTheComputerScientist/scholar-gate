@@ -71,6 +71,7 @@ const SELECT_FIELDS = [
   "open_access",
   "best_oa_location",
   "primary_location",
+  "is_retracted",
 ].join(",");
 
 /** Validate only what we read; OpenAlex returns many more fields. */
@@ -106,6 +107,7 @@ const openAlexWorkSchema = z.object({
     })
     .nullable()
     .optional(),
+  is_retracted: z.boolean().nullable().optional(),
   primary_location: z
     .object({ landing_page_url: z.string().nullable().optional() })
     .nullable()
@@ -172,6 +174,8 @@ export function buildSearchParams(
     search: buildSearchQuery(query, mode),
     per_page: String(perPage),
     select: SELECT_FIELDS,
+    // Withdrawn studies are not evidence, however well they match.
+    filter: "is_retracted:false",
   });
   if (apiKey) {
     params.set("api_key", apiKey);
@@ -215,6 +219,14 @@ export function workToHit(work: OpenAlexWork): PaperHit | null {
     publicationYear: year,
     openAccessUrl,
   };
+}
+
+/** Withdrawn studies, and the notices announcing it, which look like papers. */
+export function isWithdrawn(work: OpenAlexWork): boolean {
+  return (
+    work.is_retracted === true ||
+    /^\W*(retracted|retraction|withdrawn|withdrawal|expression of concern)\b/i.test(work.display_name ?? "")
+  );
 }
 
 /** OpenAlex is over its limit, down, or slow. Worth trying again. */
@@ -266,7 +278,7 @@ async function fetchSearch(
   const hits: PaperHit[] = [];
   for (const raw of body.results) {
     const parsed = openAlexWorkSchema.safeParse(raw);
-    if (!parsed.success) continue;
+    if (!parsed.success || isWithdrawn(parsed.data)) continue;
     const hit = workToHit(parsed.data);
     if (hit) hits.push(hit);
   }
@@ -287,7 +299,11 @@ async function fetchWork(id: string): Promise<PaperHit> {
   if (apiKey) params.set("api_key", apiKey);
   const response = await getFromOpenAlex(`${OPENALEX_WORKS_URL}/${id}?${params}`);
   if (!response.ok) throw new Error("Could not find that paper. Try again.");
-  const hit = workToHit(openAlexWorkSchema.parse(await response.json()));
+  const work = openAlexWorkSchema.parse(await response.json());
+  if (isWithdrawn(work)) {
+    throw new Error("That study was withdrawn after it was published, so it can't be used as evidence. Pick another one.");
+  }
+  const hit = workToHit(work);
   if (!hit) throw new Error("That paper has no title, so it can't be saved.");
   return hit;
 }
