@@ -21,6 +21,7 @@ import {
   toGroqTools,
   type GroqMessage,
 } from "@/lib/ai/groq";
+import { roughly } from "@/lib/ai/json";
 import { localCoach } from "@/lib/ai/local-coach";
 import { findReadings } from "@/lib/ai/readings";
 import { linksForLesson } from "@/lib/learning-links";
@@ -148,8 +149,8 @@ const MAX_TOOL_ROUNDS = 3;
 /** Groq free tier is ~8k tokens/min per model; keep tool rounds tight. */
 const GROQ_TOOL_ROUNDS = 2;
 
-const BUSY_NOTICE =
-  "The AI is busy right now, so this is a short backup reply. Ask again in a minute for a full answer.";
+const busyNotice = (waitMs = 0) =>
+  `The AI is busy right now, so this is a short backup reply. Ask again in ${roughly(waitMs)} for a full answer.`;
 const CUT_SHORT_NOTICE =
   'The AI service got busy and the reply was cut short. Say "continue" to get the rest.';
 
@@ -234,6 +235,7 @@ export async function* runCoach(
   input: AssembleInput,
 ): AsyncGenerator<CoachEvent> {
   const assembled = assemblePrompt(input);
+  let waitMs = 0;
 
   if (getGroqApiKey()) {
     let wroteText = false;
@@ -253,16 +255,15 @@ export async function* runCoach(
         yield { type: "notice", message: CUT_SHORT_NOTICE };
         return;
       }
-      if (!(error instanceof GroqUnavailableError) && !getGeminiApiKey()) {
-        throw error;
-      }
+      if (error instanceof GroqUnavailableError) waitMs = error.retryAfterMs;
+      else if (!getGeminiApiKey()) throw error;
     }
     // Groq produced nothing usable: fall through to Gemini / built-in reply.
   }
 
   if (!getGeminiApiKey()) {
     if (getGroqApiKey()) {
-      yield { type: "notice", message: BUSY_NOTICE };
+      yield { type: "notice", message: busyNotice(waitMs) };
     }
     yield* localFallback(input);
     return;
@@ -299,7 +300,7 @@ export async function* runCoach(
     } catch (error) {
       if (!(error instanceof GeminiUnavailableError)) throw error;
       if (wroteText) return;
-      yield { type: "notice", message: BUSY_NOTICE };
+      yield { type: "notice", message: busyNotice(waitMs) };
       yield* localFallback(input);
       return;
     }
@@ -329,7 +330,7 @@ export async function* runCoach(
         yield { type: "notice", message: CUT_SHORT_NOTICE };
         return;
       }
-      yield { type: "notice", message: BUSY_NOTICE };
+      yield { type: "notice", message: busyNotice(waitMs) };
       yield* localFallback(input);
       return;
     }

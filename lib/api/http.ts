@@ -13,7 +13,13 @@ export function handleApiError(error: unknown) {
     return jsonError("Your session ended. Sign in again to continue.", 401);
   }
   if (error instanceof AiBusyError) {
-    return jsonError(error.message, 503);
+    return Response.json(
+      { error: error.message },
+      {
+        status: 503,
+        headers: { "Retry-After": String(Math.max(60, Math.ceil(error.retryAfterMs / 1000))) },
+      },
+    );
   }
   if (error instanceof RateLimitError) {
     return jsonError(error.message, 429);

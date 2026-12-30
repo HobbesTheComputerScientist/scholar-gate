@@ -1,14 +1,31 @@
-import { generateWithFallback } from "@/lib/ai/gemini";
+import { generateWithFallback, getGeminiApiKey } from "@/lib/ai/gemini";
 import { GroqUnavailableError, getGroqApiKey, groqJson } from "@/lib/ai/groq";
 
 /** Don't leave the student waiting on busy models. */
 const MODEL_TIMEOUT_MS = 12_000;
 const TOTAL_TIMEOUT_MS = 24_000;
 
+/** "about 5 minutes", "about 2 hours": rounded up, so nobody retries too early. */
+export function roughly(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes < 60) return minutes === 1 ? "about a minute" : `about ${minutes} minutes`;
+  const hours = Math.ceil(minutes / 60);
+  return hours === 1 ? "about an hour" : `about ${hours} hours`;
+}
+
+const LONG_WAIT_MS = 5 * 60_000;
+
+/** What students read when no model can answer: how long, and what still works. */
+export function busyMessage(retryAfterMs = 0): string {
+  return retryAfterMs > LONG_WAIT_MS
+    ? `The free AI has reached its limit for now. Try again in ${roughly(retryAfterMs)}. Your work is saved, and you can still read, write, and search for papers.`
+    : `The AI is busy right now. Your work is saved. Try again in ${roughly(retryAfterMs)}.`;
+}
+
 /** Shown to students when no model can answer. */
 export class AiBusyError extends Error {
-  constructor() {
-    super("The AI is busy right now. Wait a minute, then try again.");
+  constructor(readonly retryAfterMs = 0) {
+    super(busyMessage(retryAfterMs));
     this.name = "AiBusyError";
   }
 }
@@ -32,7 +49,7 @@ export async function jsonCompletion(params: {
         light: params.light,
       });
     } catch (error) {
-      if (!(error instanceof GroqUnavailableError)) throw error;
+      if (!(error instanceof GroqUnavailableError) || !getGeminiApiKey()) throw error;
     }
   }
   const { response } = await generateWithFallback({
@@ -61,6 +78,6 @@ export async function orBusy<T>(label: string, run: () => Promise<T>): Promise<T
       `[ai] ${label} failed:`,
       error instanceof Error ? error.message.slice(0, 200) : error,
     );
-    throw new AiBusyError();
+    throw new AiBusyError(error instanceof GroqUnavailableError ? error.retryAfterMs : 0);
   }
 }

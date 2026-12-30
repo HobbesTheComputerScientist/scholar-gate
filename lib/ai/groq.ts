@@ -24,7 +24,14 @@ const UNHEALTHY_FOR_MS = 2 * 60_000;
 
 const globalForGroq = globalThis as typeof globalThis & {
   __researchCoachGroqUnhealthy?: Map<string, number>;
+  __researchCoachGroqLimited?: Map<string, number>;
 };
+
+/** Models over a rate limit, which (unlike other failures) has a known end. */
+function limitedUntil(): Map<string, number> {
+  globalForGroq.__researchCoachGroqLimited ??= new Map();
+  return globalForGroq.__researchCoachGroqLimited;
+}
 
 function unhealthy(): Map<string, number> {
   globalForGroq.__researchCoachGroqUnhealthy ??= new Map();
@@ -50,19 +57,31 @@ export function groqModelChain(): string[] {
   ];
 }
 
-/**
- * Skip a failing model for a while. For 429s Groq says how long to wait
- * ("Please try again in 1.53s"); honour that instead of the default.
- */
+/** Reads Groq's "try again in 1.53s", "14m24s", or "2h3m0.5s"; null if absent. */
+export function retryAfterMs(message: string): number | null {
+  const found = /try again in ((?:[\d.]+(?:ms|h|m|s))+)/i.exec(message);
+  if (!found) return null;
+  const unit = { h: 3_600_000, m: 60_000, s: 1000, ms: 1 } as const;
+  return [...found[1].toLowerCase().matchAll(/([\d.]+)(ms|h|m|s)/g)].reduce(
+    (total, [, amount, name]) => total + Number(amount) * unit[name as keyof typeof unit],
+    0,
+  );
+}
+
+/** Skip a failing model for a while: as long as Groq says, for its limits. */
 function markUnhealthy(model: string, error?: unknown) {
   const text = error instanceof Error ? error.message : "";
-  const retry = /try again in ([\d.]+)(ms|s)/i.exec(text);
-  const waitMs = retry
-    ? Number(retry[1]) * (retry[2].toLowerCase() === "ms" ? 1 : 1000) + 500
-    : /\b429\b/.test(text)
-      ? 20_000
-      : UNHEALTHY_FOR_MS;
-  unhealthy().set(model, Date.now() + waitMs);
+  const limited = /\b429\b/.test(text);
+  const told = retryAfterMs(text);
+  const until = Date.now() + (told !== null ? told + 500 : limited ? 20_000 : UNHEALTHY_FOR_MS);
+  unhealthy().set(model, until);
+  if (limited) limitedUntil().set(model, until);
+}
+
+/** How long until any of these models is off its rate limit (0 if one is now). */
+function limitWaitMs(models: string[]): number {
+  const now = Date.now();
+  return Math.max(0, Math.min(...models.map((m) => (limitedUntil().get(m) ?? 0) - now)));
 }
 
 /**
@@ -74,6 +93,11 @@ async function firstThatWorks<T>(
   run: (model: string) => Promise<T>,
 ): Promise<T> {
   let lastError: unknown = null;
+  // Every model is over its limit for a while: asking again only adds delay.
+  const wait = limitWaitMs(models());
+  if (wait > MAX_WAIT_MS) {
+    throw new GroqUnavailableError(new Error("every model is over its limit"), wait);
+  }
   for (let pass = 0; pass < 2; pass += 1) {
     for (const model of models()) {
       const startedAt = Date.now();
@@ -94,7 +118,7 @@ async function firstThatWorks<T>(
     if (pass > 0 || soonest > MAX_WAIT_MS) break;
     await new Promise((resolve) => setTimeout(resolve, Math.max(0, soonest)));
   }
-  throw new GroqUnavailableError(lastError);
+  throw new GroqUnavailableError(lastError, limitWaitMs(models()));
 }
 
 export type GroqToolCall = {
@@ -129,7 +153,11 @@ export function toGroqTools(declarations: FunctionDeclaration[]): GroqTool[] {
 }
 
 export class GroqUnavailableError extends Error {
-  constructor(cause: unknown) {
+  constructor(
+    cause: unknown,
+    /** When limits are the reason: how long until one lifts. */
+    readonly retryAfterMs = 0,
+  ) {
     super(
       `Groq is unavailable (${
         cause instanceof Error ? cause.message.slice(0, 160) : "unknown error"
