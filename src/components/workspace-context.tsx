@@ -19,8 +19,8 @@ export type Workspace = {
   papers: Paper[];
   decisions: Decision[];
   steps: Step[];
-  /** Saves right away and updates the page; failures show at the top. */
-  save: (edit: StateEdit) => Promise<void>;
+  /** Updates the page and saves. A dropped connection is retried by itself. */
+  save: (edit: StateEdit) => void;
   reload: () => Promise<void>;
   /** Shows a project the server just returned, without another request. */
   setProject: (project: Project) => void;

@@ -87,6 +87,7 @@ async function reading(
       newer
         ? `primary_location.source.issn:${YOUNG_MINDS_ISSN}`
         : "type:review,is_oa:true,language:en",
+      "is_retracted:false",
     ].join(","),
     per_page: String(limit),
     select: "display_name,doi,primary_location",

@@ -1,4 +1,4 @@
-# Research Coach: product spec
+# Hoothesis: product spec
 
 ## Who it is for
 
@@ -23,19 +23,23 @@ and no research experience. They need a tutor and a coach, not a ghostwriter.
 | Learn the basics | a real answer to every idea's task (optional for unlocking) |
 | Question ideas | two questions, one thought through with the coach |
 | Quiz | 70% |
-| Find papers | five saved papers, five discussed |
+| Find papers | five saved papers, five discussed, then compared |
 | Your question | question, gap, and reason saved |
 | Your plan | all of the above |
 
 Part 2 opens by itself once Part 1's required steps are done, in any order.
-Choosing a question stays locked until the papers step is done.
+Choosing a question stays locked until the papers step is done. A question the
+coach offers to save becomes an idea, never the choice.
 
 ## The lesson
 
-Five ideas written for the topic and the student's level (Starter, Standard,
+Two to six ideas written for the topic (the coach fits the number to it, or the
+student picks Quick or Deep dive) and the student's level (Starter, Standard,
 Challenge, Expert). For each: guess first, read, try a practice question,
 write a short answer, get feedback. Real video and article links open outside
-the app. Changing the level writes a new lesson. An idea is done when the
+the app. Changing the level or length writes a new lesson. Students can also add
+an idea, on anything they want, or remove one (2 to 8 in all) without losing
+their answers. An idea is done when the
 written answer shows effort; ideas can be skipped.
 
 ## Discussions

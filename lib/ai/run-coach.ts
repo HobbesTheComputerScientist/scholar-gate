@@ -13,6 +13,7 @@ import {
   getGeminiApiKey,
   streamWithFallback,
 } from "@/lib/ai/gemini";
+import { withoutBackstage } from "@/lib/ai/backstage";
 import {
   GroqUnavailableError,
   getGroqApiKey,
@@ -21,10 +22,13 @@ import {
   toGroqTools,
   type GroqMessage,
 } from "@/lib/ai/groq";
+import { roughly } from "@/lib/ai/json";
 import { localCoach } from "@/lib/ai/local-coach";
 import { findReadings } from "@/lib/ai/readings";
 import { linksForLesson } from "@/lib/learning-links";
 import { coachTools } from "@/lib/ai/tools";
+import { keepOwnWords } from "@/lib/own-words";
+import { asIdeas } from "@/lib/patches/as-ideas";
 import {
   recommendReadingsPayloadSchema,
   updateProfilePayloadSchema,
@@ -60,6 +64,34 @@ function normalizeToolPayload(args: unknown): unknown {
   return payload;
 }
 
+/** What tool calls need to know about the student. */
+type Student = {
+  level: ExperienceLevel;
+  /** Everything they have written, to check suggestions against. */
+  mine: string[];
+  savedIdeas: string[];
+};
+
+function studentOf({ state, decisions, recentMessages, userMessage }: AssembleInput): Student {
+  const discussions = [...state.discussions, ...(state.synthesis ? [state.synthesis] : [])];
+  return {
+    level: state.experienceLevel,
+    savedIdeas: state.candidateQuestions.map((idea) => idea.text),
+    mine: [
+      userMessage,
+      ...recentMessages.filter((row) => row.role === "user").map((row) => row.content),
+      state.interest,
+      state.background,
+      ...state.candidateQuestions.map((idea) => idea.text),
+      state.chosenQuestion ?? "",
+      state.noveltyClaim ?? "",
+      ...state.studentTakeaways,
+      ...discussions.flatMap((row) => row.turns.map((turn) => turn.answer)),
+      ...decisions.map((row) => row.rationale ?? ""),
+    ],
+  };
+}
+
 type ToolOutcome = { events: CoachEvent[]; response: Record<string, unknown> };
 
 /**
@@ -69,7 +101,7 @@ type ToolOutcome = { events: CoachEvent[]; response: Record<string, unknown> };
 async function handleToolCall(
   name: string,
   args: unknown,
-  level: ExperienceLevel,
+  { level, mine, savedIdeas }: Student,
 ): Promise<ToolOutcome> {
   try {
     if (name === "update_profile") {
@@ -103,16 +135,25 @@ async function handleToolCall(
       };
     }
     const validated = validateToolOutput(name, normalizeToolPayload(args));
+    const { payload, dropped } = keepOwnWords(
+      asIdeas(validated.payload as Record<string, unknown>),
+      mine,
+      savedIdeas,
+    );
+    const notTheirs =
+      "The student never said this, so it was not offered. Don't say you added a save button for it, and don't write it for them: ask a question that helps them say it.";
+    const empty = !Object.values(payload).some((value) => value !== null && value !== undefined);
+    if (empty) {
+      return {
+        events: [],
+        response: dropped > 0 ? { status: "rejected", note: notTheirs } : { status: "nothing new to save" },
+      };
+    }
     return {
-      events: [
-        {
-          type: "patch",
-          tool: validated.tool,
-          payload: validated.payload as Record<string, unknown>,
-        },
-      ],
+      events: [{ type: "patch", tool: validated.tool, payload }],
       response: {
         status: "proposed",
+        ...(dropped > 0 ? { leftOut: notTheirs } : {}),
         note: "Shown to the student as a suggestion; it is saved only if they accept it.",
       },
     };
@@ -136,7 +177,7 @@ async function* localFallback(input: AssembleInput): AsyncGenerator<CoachEvent> 
     const outcome = await handleToolCall(
       patch.tool,
       patch.payload,
-      input.state.experienceLevel,
+      studentOf(input),
     );
     yield* outcome.events;
   }
@@ -148,8 +189,8 @@ const MAX_TOOL_ROUNDS = 3;
 /** Groq free tier is ~8k tokens/min per model; keep tool rounds tight. */
 const GROQ_TOOL_ROUNDS = 2;
 
-const BUSY_NOTICE =
-  "The AI is busy right now, so this is a short backup reply. Ask again in a minute for a full answer.";
+const busyNotice = (waitMs = 0) =>
+  `The AI is busy right now, so this is a short backup reply. Ask again in ${roughly(waitMs)} for a full answer.`;
 const CUT_SHORT_NOTICE =
   'The AI service got busy and the reply was cut short. Say "continue" to get the rest.';
 
@@ -161,10 +202,15 @@ function parseArgs(raw: string): unknown {
   }
 }
 
+const WRITE_NOW: GroqMessage = {
+  role: "user",
+  content: "(Write your reply to the student now, using what you have. No more tool calls.)",
+};
+
 /** Groq tool loop (OpenAI-style messages). Fast primary provider. */
 async function* runGroqCoach(
   assembled: { system: string; user: string },
-  level: ExperienceLevel,
+  student: Student,
 ): AsyncGenerator<CoachEvent> {
   const tools = toGroqTools(coachTools);
   const messages: GroqMessage[] = [
@@ -177,26 +223,50 @@ async function* runGroqCoach(
   for (let round = 0; round <= GROQ_TOOL_ROUNDS; round += 1) {
     // Last round: no tools, so the model must write its reply.
     const offerTools = round < GROQ_TOOL_ROUNDS;
-    const started = await streamGroq({
-      messages,
-      tools: offerTools ? tools : undefined,
-      model,
-    });
-    model = started.model;
-
     let calls: { id: string; name: string; arguments: string }[] = [];
     let content = "";
-    for await (const event of started.events) {
-      if (event.type === "text") {
-        wroteText = true;
-        yield { type: "text", delta: event.delta };
-      } else {
-        content = event.content;
-        calls = event.toolCalls.map((call) => ({
-          id: call.id,
-          name: call.function.name,
-          arguments: call.function.arguments,
-        }));
+    let avoid: string | undefined;
+    for (let attempt = 0; ; attempt += 1) {
+      const started = await streamGroq({
+        messages: offerTools ? messages : [...messages, WRITE_NOW],
+        tools: offerTools ? tools : undefined,
+        model: avoid ? undefined : model,
+        avoid,
+      });
+      model = started.model;
+      let wroteNow = false;
+      const spoken = withoutBackstage();
+      try {
+        for await (const event of started.events) {
+          if (event.type === "text") {
+            const delta = spoken.push(event.delta);
+            if (!delta) continue;
+            if (delta.trim()) wroteText = wroteNow = true;
+            yield { type: "text", delta };
+          } else {
+            const rest = spoken.end();
+            if (rest.trim()) wroteText = wroteNow = true;
+            if (rest) yield { type: "text", delta: rest };
+            content = event.content;
+            calls = event.toolCalls.map((call) => ({
+              id: call.id,
+              name: call.function.name,
+              arguments: call.function.arguments,
+            }));
+          }
+        }
+        break;
+      } catch (error) {
+        const rest = spoken.end();
+        if (rest.trim()) {
+          wroteText = wroteNow = true;
+          yield { type: "text", delta: rest };
+        }
+        // A model can break off before writing anything, for example by calling
+        // a tool it wasn't offered. Another model can still answer.
+        if (wroteNow || attempt > 0) throw error;
+        console.warn(`[coach] ${model} broke off; asking another model.`);
+        avoid = model;
       }
     }
 
@@ -219,7 +289,7 @@ async function* runGroqCoach(
       const outcome =
         args === null
           ? { events: [], response: { error: "Arguments were not valid JSON." } }
-          : await handleToolCall(call.name, args, level);
+          : await handleToolCall(call.name, args, student);
       yield* outcome.events;
       messages.push({
         role: "tool",
@@ -234,12 +304,13 @@ export async function* runCoach(
   input: AssembleInput,
 ): AsyncGenerator<CoachEvent> {
   const assembled = assemblePrompt(input);
+  let waitMs = 0;
 
   if (getGroqApiKey()) {
     let wroteText = false;
     try {
-      for await (const event of runGroqCoach(assembled, input.state.experienceLevel)) {
-        if (event.type === "text") wroteText = true;
+      for await (const event of runGroqCoach(assembled, studentOf(input))) {
+        if (event.type === "text" && event.delta.trim()) wroteText = true;
         yield event;
       }
       if (wroteText) return;
@@ -253,16 +324,15 @@ export async function* runCoach(
         yield { type: "notice", message: CUT_SHORT_NOTICE };
         return;
       }
-      if (!(error instanceof GroqUnavailableError) && !getGeminiApiKey()) {
-        throw error;
-      }
+      if (error instanceof GroqUnavailableError) waitMs = error.retryAfterMs;
+      // Anything else: a short backup reply is better than none.
     }
     // Groq produced nothing usable: fall through to Gemini / built-in reply.
   }
 
   if (!getGeminiApiKey()) {
     if (getGroqApiKey()) {
-      yield { type: "notice", message: BUSY_NOTICE };
+      yield { type: "notice", message: busyNotice(waitMs) };
     }
     yield* localFallback(input);
     return;
@@ -299,7 +369,7 @@ export async function* runCoach(
     } catch (error) {
       if (!(error instanceof GeminiUnavailableError)) throw error;
       if (wroteText) return;
-      yield { type: "notice", message: BUSY_NOTICE };
+      yield { type: "notice", message: busyNotice(waitMs) };
       yield* localFallback(input);
       return;
     }
@@ -329,7 +399,7 @@ export async function* runCoach(
         yield { type: "notice", message: CUT_SHORT_NOTICE };
         return;
       }
-      yield { type: "notice", message: BUSY_NOTICE };
+      yield { type: "notice", message: busyNotice(waitMs) };
       yield* localFallback(input);
       return;
     }
@@ -341,7 +411,7 @@ export async function* runCoach(
       const outcome = await handleToolCall(
         call.name!,
         call.args,
-        input.state.experienceLevel,
+        studentOf(input),
       );
       yield* outcome.events;
       responses.push({

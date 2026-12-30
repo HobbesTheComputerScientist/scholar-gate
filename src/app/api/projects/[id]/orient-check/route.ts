@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { handleApiError, jsonError } from "@/lib/api/http";
 import { guardAi } from "@/lib/api/limit";
+import { once } from "@/lib/api/once";
 import { orientCheckSubmitSchema } from "@/lib/db/schema";
 import { getRepo } from "@/lib/db/server";
 import { generateQuiz, gradeQuiz } from "@/lib/orient/ai-check";
@@ -67,17 +68,19 @@ export async function POST(request: Request, context: Ctx) {
           400,
         );
       }
-      guardAi(user.id);
-      const previous = await repo.listOrientChecks(user.id, id);
-      const questions = await generateQuiz(project.state, previous);
-      const check = await repo.insertOrientCheck({
-        userId: user.id,
-        projectId: id,
-        topic: project.state.interest.trim(),
-        questions,
-        studentAnswers: [],
-        score: 0,
-        passed: false,
+      const check = await once(`quiz:${user.id}:${id}`, async () => {
+        guardAi(user.id);
+        const previous = await repo.listOrientChecks(user.id, id);
+        const questions = await generateQuiz(project.state, previous);
+        return repo.insertOrientCheck({
+          userId: user.id,
+          projectId: id,
+          topic: project.state.interest.trim(),
+          questions,
+          studentAnswers: [],
+          score: 0,
+          passed: false,
+        });
       });
       return Response.json(
         { check: forClient(check) },

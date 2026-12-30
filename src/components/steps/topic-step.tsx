@@ -53,7 +53,7 @@ export function TopicStep() {
   function addLimit(text: string) {
     const value = text.trim();
     if (!value || state.constraints.includes(value)) return;
-    void save({ constraints: [...state.constraints, value] });
+    save({ constraints: [...state.constraints, value] });
   }
 
   function handleLimit(event: FormEvent) {
@@ -80,7 +80,7 @@ export function TopicStep() {
           value={state.interest}
           rows={2}
           maxLength={500}
-          onSave={(interest) => void save({ interest })}
+          onSave={(interest) => save({ interest })}
         />
         {!specific && state.interest.trim() ? (
           <p className="text-sm text-amber-200">
@@ -107,7 +107,7 @@ export function TopicStep() {
                     type="button"
                     aria-pressed={chosen}
                     className={`w-full space-y-0.5 px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${chosen ? "bg-sky-400/10" : "hover:bg-slate-800/50"}`}
-                    onClick={() => void save({ interest: angle.topic })}
+                    onClick={() => save({ interest: angle.topic })}
                   >
                     <span className="block font-medium">
                       {angle.topic}
@@ -132,12 +132,12 @@ export function TopicStep() {
           id="background"
           value={state.background}
           rows={3}
-          onSave={(background) => void save({ background })}
+          onSave={(background) => save({ background })}
         />
         {state.background.trim() ? null : (
           <div className="flex flex-wrap gap-2">
             {BACKGROUND_IDEAS.map((idea) => (
-              <Chip key={idea} onClick={() => void save({ background: idea })}>
+              <Chip key={idea} onClick={() => save({ background: idea })}>
                 {idea}
               </Chip>
             ))}
@@ -162,9 +162,9 @@ export function TopicStep() {
                 <button
                   type="button"
                   aria-label={`Remove ${item}`}
-                  className="rounded-full p-1.5 hover:bg-sky-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="rounded-full p-1.5 hover:bg-sky-400/20 pointer-coarse:-my-2 pointer-coarse:p-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() =>
-                    void save({ constraints: state.constraints.filter((row) => row !== item) })
+                    save({ constraints: state.constraints.filter((row) => row !== item) })
                   }
                 >
                   <X className="size-3.5" aria-hidden />

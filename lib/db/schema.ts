@@ -3,6 +3,7 @@ import { z } from "zod";
 import { PAPER_SEARCH_MODES } from "@/lib/papers/openalex";
 
 import {
+  DISCUSSION_KINDS,
   EFFORTS,
   EXPERIENCE_LEVELS,
   MILESTONES,
@@ -77,7 +78,7 @@ export const keyConceptSchema = z.object({
 });
 
 const discussionSchema = z.object({
-  kind: z.enum(["idea", "paper"]),
+  kind: z.enum(DISCUSSION_KINDS),
   targetId: z.string(),
   turns: z.array(
     z.object({
@@ -110,6 +111,7 @@ export const projectStateSchema = z.object({
   milestones: milestonesSchema,
   keyConcepts: z.array(keyConceptSchema).default([]),
   discussions: z.array(discussionSchema).default([]),
+  synthesis: discussionSchema.nullable().default(null),
   studentTakeaways: stringList.default([]),
   identifiedGaps: stringList.default([]),
   conflictingEvidenceNotes: stringList.default([]),
@@ -268,7 +270,10 @@ export const patchActionSchema = z.object({
 });
 
 /** What the student may change directly: everything the coach may propose. */
-export const projectStatePatchSchema = updateStatePayloadSchema.extend({
+export const projectStatePatchSchema = updateStatePayloadSchema
+  // Chosen only through the question route, which checks the reading is done.
+  .omit({ chosenQuestion: true, noveltyClaim: true })
+  .extend({
   /** Which lesson cards the student has understood, by concept id. */
   understoodConcepts: stringList.max(30).optional(),
 });
@@ -286,7 +291,7 @@ export const lessonResponseSchema = z.object({
 });
 
 export const discussInputSchema = z.object({
-  kind: z.enum(["idea", "paper"]),
+  kind: z.enum(DISCUSSION_KINDS),
   targetId: z.string().min(1),
   /** The question being answered, so two open tabs can't mix up answers. */
   question: z.string().min(1).max(2000),
@@ -306,15 +311,43 @@ export const saveByOpenAlexIdSchema = z.object({
 export const explainPaperSchema = z.object({
   title: z.string().trim().min(1).max(500),
   abstract: z.string().trim().min(40).max(12000),
-  topic: z.string().trim().max(500).default(""),
 });
 
+/**
+ * Reads a saved project. If one part is damaged or from a newer version, only
+ * that part is dropped: falling back to an empty project would let the next
+ * save erase everything the student wrote.
+ */
 export function parseProjectState(value: unknown): ProjectState {
   const parsed = projectStateSchema.safeParse(value);
-  if (parsed.success) {
-    return parsed.data;
+  if (parsed.success) return parsed.data;
+  const empty = emptyProjectState();
+  if (!value || typeof value !== "object" || Array.isArray(value)) return empty;
+
+  const saved = value as Record<string, unknown>;
+  const dropped: string[] = [];
+  const rescued = Object.fromEntries(
+    Object.entries(projectStateSchema.shape).map(([key, schema]) => {
+      const whole = schema.safeParse(saved[key]);
+      if (whole.success) return [key, whole.data];
+      if (saved[key] !== undefined) dropped.push(key);
+      const items = saved[key];
+      return [
+        key,
+        Array.isArray(items)
+          ? items.flatMap((item) => {
+              const one = schema.safeParse([item]);
+              return one.success ? (one.data as unknown[]) : [];
+            })
+          : empty[key as keyof ProjectState],
+      ];
+    }),
+  ) as ProjectState;
+  if (dropped.length > 0) {
+    // Field names only: never log what a student wrote.
+    console.warn(`[db] Unreadable parts of a project were skipped: ${dropped.join(", ")}.`);
   }
-  return emptyProjectState();
+  return rescued;
 }
 
 export function validateToolOutput(tool: string, payload: unknown) {

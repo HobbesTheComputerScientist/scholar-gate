@@ -5,10 +5,10 @@ import { FormEvent, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { isDiscussed } from "@/lib/discussions";
+import { findDiscussion, isDiscussed } from "@/lib/discussions";
 import { AutoField } from "@/src/components/auto-field";
 import { DiscussionThread } from "@/src/components/discussion";
-import { Chip, FieldLabel, StepIntro } from "@/src/components/ui-bits";
+import { Chip, ConfirmBox, FieldLabel, StepIntro } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
 
 const FRAMES = [
@@ -26,6 +26,12 @@ export function IdeasStep() {
   const hasBlanks = draft.includes("___");
   const done = ideas.filter((idea) => isDiscussed(project.state, "idea", idea.id));
   const [openId, setOpenId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  function remove(id: string) {
+    setDeletingId(null);
+    save({ candidateQuestions: ideas.filter((row) => row.id !== id) });
+  }
 
   function pickFrame(frame: string) {
     setDraft(frame);
@@ -41,7 +47,7 @@ export function IdeasStep() {
     event.preventDefault();
     const text = draft.trim();
     if (!text || hasBlanks) return;
-    void save({
+    save({
       candidateQuestions: [...ideas, { id: crypto.randomUUID(), text, notes: "" }],
     });
     setDraft("");
@@ -121,7 +127,7 @@ export function IdeasStep() {
                     maxLength={500}
                     label={`Question ${index + 1}`}
                     onSave={(text) =>
-                      void save({
+                      save({
                         candidateQuestions: ideas.map((row) =>
                           row.id === idea.id ? { ...row, text } : row,
                         ),
@@ -134,12 +140,24 @@ export function IdeasStep() {
                   size="icon"
                   aria-label={`Delete question ${index + 1}`}
                   onClick={() =>
-                    void save({ candidateQuestions: ideas.filter((row) => row.id !== idea.id) })
+                    findDiscussion(project.state, "idea", idea.id).turns.length > 0
+                      ? setDeletingId(idea.id)
+                      : remove(idea.id)
                   }
                 >
                   <Trash2 className="text-slate-400" aria-hidden />
                 </Button>
                 </div>
+                {deletingId === idea.id ? (
+                  <ConfirmBox
+                    question="Delete a question you've thought about?"
+                    detail="What you wrote with your coach about it goes too. You can't get it back. To change the question, just edit it."
+                    confirm="Delete question"
+                    cancel="Keep it"
+                    onConfirm={() => remove(idea.id)}
+                    onCancel={() => setDeletingId(null)}
+                  />
+                ) : null}
                 <Button
                   size="sm"
                   variant={done.length === 0 && openId !== idea.id ? "default" : "outline"}

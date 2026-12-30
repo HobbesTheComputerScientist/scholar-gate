@@ -19,7 +19,7 @@ const TIPS: Record<StepId, string> = {
   quiz:
     "Before the quiz, reread the lesson cards and explain each one in your own words. You can retry as often as you like, with new questions each time. Which idea do you want to review?",
   papers:
-    "You need five papers, and a short discussion of each. Search with two or three key words, not a full sentence. Read the abstract first, then the figures, then the conclusion. What words describe what you're looking for?",
+    "You need five papers, a short discussion of each, and then a comparison of all of them. Search with two or three key words, not a full sentence. Read the abstract first, then the figures, then the conclusion. What words describe what you're looking for?",
   question:
     "Check your question four ways: is it clear, focused, doable with your time and tools, and not already answered by the papers you saved? Which one worries you most?",
   plan:

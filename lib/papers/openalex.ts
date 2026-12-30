@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { PaperStance } from "@/lib/db/types";
+import { remember } from "@/lib/papers/cache";
 
 /**
  * OpenAlex `/works` search. Server-only: reads OPENALEX_API_KEY.
@@ -56,7 +57,8 @@ const MAX_PHRASE_WORDS = 4;
 /** Foundational: rerank this many relevance hits by citations. */
 const FOUNDATIONAL_POOL = 25;
 
-const SEARCH_TIMEOUT_MS = 12_000;
+const SEARCH_TIMEOUT_MS = 8_000;
+const RETRY_AFTER_MS = 700;
 
 const SELECT_FIELDS = [
   "id",
@@ -69,6 +71,7 @@ const SELECT_FIELDS = [
   "open_access",
   "best_oa_location",
   "primary_location",
+  "is_retracted",
 ].join(",");
 
 /** Validate only what we read; OpenAlex returns many more fields. */
@@ -104,6 +107,7 @@ const openAlexWorkSchema = z.object({
     })
     .nullable()
     .optional(),
+  is_retracted: z.boolean().nullable().optional(),
   primary_location: z
     .object({ landing_page_url: z.string().nullable().optional() })
     .nullable()
@@ -170,6 +174,8 @@ export function buildSearchParams(
     search: buildSearchQuery(query, mode),
     per_page: String(perPage),
     select: SELECT_FIELDS,
+    // Withdrawn studies are not evidence, however well they match.
+    filter: "is_retracted:false",
   });
   if (apiKey) {
     params.set("api_key", apiKey);
@@ -215,27 +221,64 @@ export function workToHit(work: OpenAlexWork): PaperHit | null {
   };
 }
 
-export async function searchOpenAlex(
+/** Withdrawn studies, and the notices announcing it, which look like papers. */
+export function isWithdrawn(work: OpenAlexWork): boolean {
+  return (
+    work.is_retracted === true ||
+    /^\W*(retracted|retraction|withdrawn|withdrawal|expression of concern)\b/i.test(work.display_name ?? "")
+  );
+}
+
+/** OpenAlex is over its limit, down, or slow. Worth trying again. */
+export class PaperSearchError extends Error {
+  constructor() {
+    super("Paper search is having trouble. Your work is saved. Try again in a moment.");
+    this.name = "PaperSearchError";
+  }
+}
+
+/** One request, tried again once if OpenAlex is briefly busy or unreachable. */
+async function getFromOpenAlex(url: string): Promise<Response> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+    try {
+      const response = await fetch(url, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+      });
+      if (response.status !== 429 && response.status < 500) return response;
+    } catch {
+      // Unreachable or too slow: same as busy.
+    }
+  }
+  throw new PaperSearchError();
+}
+
+export function searchOpenAlex(
   query: string,
   { mode = "general", limit = 8 }: { mode?: PaperSearchMode; limit?: number } = {},
 ): Promise<PaperHit[]> {
+  const words = query.trim().replace(/\s+/g, " ");
+  return remember(`search ${mode} ${limit} ${words.toLowerCase()}`, () =>
+    fetchSearch(words, mode, limit),
+  );
+}
+
+async function fetchSearch(
+  query: string,
+  mode: PaperSearchMode,
+  limit: number,
+): Promise<PaperHit[]> {
   const apiKey = process.env.OPENALEX_API_KEY?.trim() || undefined;
   const params = buildSearchParams(query, mode, limit, apiKey);
-
-  const response = await fetch(`${OPENALEX_WORKS_URL}?${params.toString()}`, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
-  });
-
-  if (!response.ok) {
-    throw new Error("Paper search is having trouble. Try again in a moment.");
-  }
+  const response = await getFromOpenAlex(`${OPENALEX_WORKS_URL}?${params.toString()}`);
+  if (!response.ok) throw new PaperSearchError();
 
   const body = openAlexResponseSchema.parse(await response.json());
   const hits: PaperHit[] = [];
   for (const raw of body.results) {
     const parsed = openAlexWorkSchema.safeParse(raw);
-    if (!parsed.success) continue;
+    if (!parsed.success || isWithdrawn(parsed.data)) continue;
     const hit = workToHit(parsed.data);
     if (hit) hits.push(hit);
   }
@@ -246,16 +289,21 @@ export async function searchOpenAlex(
 }
 
 /** One work by its short id (`W…`). */
-export async function getOpenAlexWork(id: string): Promise<PaperHit> {
+export function getOpenAlexWork(id: string): Promise<PaperHit> {
+  return remember(`work ${id}`, () => fetchWork(id));
+}
+
+async function fetchWork(id: string): Promise<PaperHit> {
   const apiKey = process.env.OPENALEX_API_KEY?.trim();
   const params = new URLSearchParams({ select: SELECT_FIELDS });
   if (apiKey) params.set("api_key", apiKey);
-  const response = await fetch(`${OPENALEX_WORKS_URL}/${id}?${params}`, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
-  });
+  const response = await getFromOpenAlex(`${OPENALEX_WORKS_URL}/${id}?${params}`);
   if (!response.ok) throw new Error("Could not find that paper. Try again.");
-  const hit = workToHit(openAlexWorkSchema.parse(await response.json()));
+  const work = openAlexWorkSchema.parse(await response.json());
+  if (isWithdrawn(work)) {
+    throw new Error("That study was withdrawn after it was published, so it can't be used as evidence. Pick another one.");
+  }
+  const hit = workToHit(work);
   if (!hit) throw new Error("That paper has no title, so it can't be saved.");
   return hit;
 }

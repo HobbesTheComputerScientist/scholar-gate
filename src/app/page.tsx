@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api, messageOf } from "@/lib/client/api";
+import { clearDrafts } from "@/lib/client/use-draft";
 import { EXPERIENCE_LEVEL_LABELS, type ExperienceLevel, type Project } from "@/lib/db/types";
 import { currentStep, type Step } from "@/lib/phases/steps";
 import { AuthModal, type AuthMode } from "@/src/components/auth-modal";
@@ -56,6 +57,22 @@ const HOW_IT_WORKS = [
   {
     title: "Leave with a plan",
     body: "Your own research question, why it matters, and your sources, ready to show a teacher.",
+  },
+];
+
+/** Only things the app really does; see docs/PRODUCT.md. */
+const VERSUS_CHATBOT = [
+  {
+    them: "Will write a question for you to copy, if you ask.",
+    us: "Asks until you find your own, and shows how your thinking changed.",
+  },
+  {
+    them: "Can make up studies that sound real.",
+    us: "Uses real papers from a public database, with links you can open and check.",
+  },
+  {
+    them: "Lets you skip straight to an answer.",
+    us: "Unlocks your question after you've questioned five papers and compared them.",
   },
 ];
 
@@ -154,6 +171,7 @@ export default function HomePage() {
 
   async function handleSignOut() {
     await api("/api/auth", { body: { mode: "signOut" } }).catch(() => undefined);
+    clearDrafts();
     setItems([]);
     await load();
   }
@@ -203,7 +221,7 @@ export default function HomePage() {
               {user?.guest ? (
                 <button
                   type="button"
-                  className="text-sm text-sky-300 underline underline-offset-4 hover:text-sky-200"
+                  className="text-left text-sm text-sky-300 underline underline-offset-4 hover:text-sky-200 pointer-coarse:py-3"
                   onClick={() => setAuth({ open: true, mode: "signUp", thenStart: false })}
                 >
                   Create a free account to keep these for good
@@ -320,12 +338,40 @@ export default function HomePage() {
             The coach teaches and gives feedback, but the ideas and the words stay yours. It
             won&apos;t write your paper.
           </p>
+          <Button asChild variant="outline">
+            <Link href="/example">See a 2-minute example</Link>
+          </Button>
+        </section>
+
+        <section aria-labelledby="why-heading" className="space-y-5 border-t border-slate-800 pt-10">
+          <h2 id="why-heading" className="text-xl font-semibold">
+            Why not just ask a chatbot?
+          </h2>
+          <ul className="divide-y divide-slate-800 rounded-xl border border-slate-800">
+            {VERSUS_CHATBOT.map((row) => (
+              <li key={row.us} className="grid gap-x-6 gap-y-2 p-4 sm:grid-cols-2">
+                <p className="text-pretty text-sm leading-relaxed text-slate-400">
+                  <span className="block font-medium">A chatbot</span>
+                  {row.them}
+                </p>
+                <p className="text-pretty text-sm leading-relaxed">
+                  <span className="block font-medium text-sky-300">Hoothesis</span>
+                  {row.us}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <p className="max-w-prose text-pretty text-sm leading-relaxed text-slate-400">
+            Teachers: the finished plan lists every paper, what the student doubted about it, and a note
+            that AI was used, so you can ask about any line. It isn&apos;t proof that no other AI
+            helped. There are no class accounts yet.
+          </p>
         </section>
       </main>
 
-      <footer className="mx-auto flex max-w-5xl flex-wrap gap-x-6 gap-y-2 border-t border-slate-800 px-4 py-6 text-sm text-slate-400 sm:px-6">
+      <footer className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 border-t border-slate-800 px-4 py-6 text-sm text-slate-400 sm:px-6">
         <span>Beta. The AI can make mistakes, so check what matters.</span>
-        <Link href="/privacy" className="underline underline-offset-4 hover:text-slate-200">
+        <Link href="/privacy" className="underline underline-offset-4 hover:text-slate-200 pointer-coarse:py-3">
           Privacy and AI
         </Link>
         {me?.feedbackUrl ? (

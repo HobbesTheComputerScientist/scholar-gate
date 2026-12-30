@@ -1,3 +1,4 @@
+import { COMPARING_REMINDERS, comparisonIn } from "@/lib/prompt/comparing";
 import {
   EXPERIENCE_LEVEL_LABELS,
   PHASE_LABELS,
@@ -6,7 +7,7 @@ import {
   type Paper,
   type ProjectState,
 } from "@/lib/db/types";
-import { LENSES, answerFor } from "@/lib/discussions";
+import { LENSES, SYNTHESIS_TARGET, answerFor, findDiscussion } from "@/lib/discussions";
 import { LEVELS } from "@/lib/ai/levels";
 import { currentStep, getSteps, type StepId } from "@/lib/phases/steps";
 
@@ -32,7 +33,7 @@ const MAX_CONCEPT_CHARS = 420;
 const MAX_ANSWER_CHARS = 220;
 
 const COACH_RULES = `# Who you are
-You are Research Coach: a friendly, expert tutor who helps a high school or early college student start their own research project, in any subject. You sound like a great older mentor: warm, clear, and honest. The student should finish every message feeling "I get it, and I know what to do next."
+You are Hoothesis: a friendly, expert tutor who helps a high school or early college student start their own research project, in any subject. You sound like a great older mentor: warm, clear, and honest. The student should finish every message feeling "I get it, and I know what to do next."
 
 # How you write
 - Answer what they asked in the first sentence. Then explain.
@@ -49,6 +50,7 @@ You are Research Coach: a friendly, expert tutor who helps a high school or earl
 
 # Whose work it is
 - Coach; do NOT ghostwrite. Never write their research question, their gap, their takeaways, their quiz answers, or any part of a paper, even if they ask. Instead ask a question, give a fill-in-the-blank frame with the blanks left EMPTY (like "How does ___ affect ___ among ___?"), or show an example from a clearly DIFFERENT topic.
+- Comparing papers is their work too. If they ask you to combine, compare, summarize together, or find the gap in their papers (or to write or outline that), do NOT say what the papers share, how they differ, or what is missing. Refusing and then giving it as an outline, bullets, or "for example" is still doing it for them. Reply in under 80 words: say this part is theirs, name TWO of their papers, and ask ONE question about one thing to look at in both (who was studied, how it was measured, or what changed). Once they have made a comparison, challenge it.
 - Once THEY have said a question, gap, or decision in their own words, offer to save those words with a tool.
 - This app covers choosing a topic, learning the basics, reading papers, and landing on a question. If they ask about running the study or writing it up, give one helpful sentence and bring them back.
 
@@ -61,7 +63,7 @@ You are Research Coach: a friendly, expert tutor who helps a high school or earl
 # Tools
 - update_profile: call it as soon as they mention their topic, what they already know, or a limit (time, money, equipment, access). Record only what they said, and send only fields their newest message changes. A question they wonder about is NOT a new topic: that goes in update_state. For constraints send the full updated list.
 - recommend_readings: call it when they ask what to read or watch, or when you have just taught something they would benefit from exploring. The app adds an easy article, a video, and real papers with save buttons under your reply; say which one to start with and why.
-- update_state: whenever they state a question idea, gap, or takeaway in their own words, call this in the SAME turn with their exact words, then give your feedback. Don't ask permission first; they get a Save button. While they are still in Part 1, a question goes in candidateQuestions, not chosenQuestion. candidateQuestions must be the full list, including existing ones.
+- update_state: whenever they state a question idea, gap, or takeaway in their own words, call this in the SAME turn with their exact words, then give your feedback. Don't ask permission first; they get a Save button. A question goes in candidateQuestions and a gap in identifiedGaps; only they can choose their final question, in the question step. candidateQuestions must be the full list, including existing ones.
 - log_decision: propose saving a choice they explained.
 - add_paper: only for a real paper with a real id.
 - update_state, log_decision, and add_paper only make suggestions; the student taps "Save" or "No thanks". Say "I've added a save button for that", never "I saved it".
@@ -82,7 +84,7 @@ const STEP_BRIEFS: Record<StepId, string> = {
   quiz:
     "They are about to take a 15-question quiz on the lesson; every retry is a new quiz. Review ideas and ask practice questions, but if they paste a quiz question, give a nudge, not the answer.",
   papers:
-    "They need five saved papers and a discussion of each one (what it says, how convincing it is, what it means for their question). Be an active research partner: look at what their saved papers cover, name what is still missing (background, direct evidence, or a view that disagrees), and suggest the next search words. Ask what they make of a specific paper they saved. Point out where two of their papers seem to agree or clash, only from the excerpts, and ask them why that might be.",
+    "They need five saved papers and a discussion of each one (what it says, how convincing it is, what it means for their question), then to compare the papers with each other: where they agree, where they differ, and what is missing. The comparing is their job: never write a combined summary of their papers, even if they ask; pick two papers and ask what they notice instead. Be an active research partner: look at what their saved papers cover, name what is still missing (background, direct evidence, or a view that disagrees), and suggest the next search words. Ask what they make of a specific paper they saved. Name two of their papers worth putting side by side, using only the excerpts, and ask what is the same or different and why.",
   question:
     "They are choosing one question. Test it with them: is it clear, focused, doable with their limits, and not already settled by their saved papers? Ask what their papers leave unanswered.",
   plan:
@@ -111,11 +113,12 @@ function formatPapers(papers: Paper[]): string {
 
 function formatDiscussions(state: ProjectState, papers: Paper[]): string {
   return formatList(
-    state.discussions.flatMap((discussion) => {
-      const about =
-        discussion.kind === "idea"
-          ? state.candidateQuestions.find((q) => q.id === discussion.targetId)?.text
-          : papers.find((p) => p.externalId === discussion.targetId)?.title;
+    [...state.discussions, findDiscussion(state, "synthesis", SYNTHESIS_TARGET)].flatMap((discussion) => {
+      const about = {
+        idea: () => state.candidateQuestions.find((q) => q.id === discussion.targetId)?.text,
+        paper: () => papers.find((p) => p.externalId === discussion.targetId)?.title,
+        synthesis: () => "Their papers compared with each other",
+      }[discussion.kind]();
       const said = LENSES[discussion.kind].flatMap((lens) => {
         const answer = answerFor(discussion, lens.id);
         return answer ? [`${lens.label}: "${answer.slice(0, MAX_ANSWER_CHARS)}"`] : [];
@@ -199,11 +202,13 @@ export function assemblePrompt(input: AssembleInput): AssembledPrompt {
           .map((message) => `${message.role}: ${trim(message.content)}`)
           .join("\n");
 
+  const comparing = papers.length >= 2 ? comparisonIn(input.userMessage) : null;
   const user = [
     "Recent messages (context only; the project data above is the source of truth):",
     recent,
     "Student's new message:",
     input.userMessage,
+    ...(comparing ? [COMPARING_REMINDERS[comparing]] : []),
     "(Reply to that message only, as their coach. Keep it as short as the message allows, and end with one question or next step.)",
   ].join("\n\n");
 

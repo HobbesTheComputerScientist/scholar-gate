@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, ExternalLink, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { FormEvent, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,15 +9,22 @@ import { Input } from "@/components/ui/input";
 import type { PaperExplanation, SearchPlan } from "@/lib/ai/study-aids";
 import { api, messageOf } from "@/lib/client/api";
 import type { Paper, PaperStance } from "@/lib/db/types";
-import { discussedPapers, isDiscussed } from "@/lib/discussions";
+import {
+  LENSES,
+  SYNTHESIS_TARGET,
+  answerFor,
+  discussedPapers,
+  findDiscussion,
+  isDiscussed,
+} from "@/lib/discussions";
 import {
   DEFAULT_STANCE_FOR_MODE,
   type PaperHit,
   type PaperSearchMode,
 } from "@/lib/papers/openalex";
-import { PAPERS_NEEDED } from "@/lib/phases/gates";
+import { PAPERS_NEEDED, canSynthesize } from "@/lib/phases/gates";
 import { DiscussionThread } from "@/src/components/discussion";
-import { Chip, ErrorNote, FieldLabel, StepIntro, Working } from "@/src/components/ui-bits";
+import { Chip, ConfirmBox, ErrorNote, FieldLabel, StepIntro, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
 
 const MODES: { id: PaperSearchMode; label: string }[] = [
@@ -86,9 +94,21 @@ export function PapersStep() {
   return (
     <div className="space-y-8">
       <StepIntro title="Find real studies">
-        Find five papers that help with your questions, and talk each one over with your coach. You
-        don&apos;t have to read every word: start with the summary, or tap &ldquo;Explain simply&rdquo;.
+        Find five papers that help with your questions, talk each one over with your coach, then
+        compare them. You don&apos;t have to read every word: start with the summary, or tap
+        &ldquo;Explain simply&rdquo;.
       </StepIntro>
+      {discussedPapers(project.state, papers).length === 0 ? (
+        <p className="text-sm text-slate-300">
+          Never questioned a study before?{" "}
+          <Link
+            href={`/example?project=${project.id}`}
+            className="text-sky-300 underline underline-offset-4 hover:text-sky-200 pointer-coarse:py-3"
+          >
+            See a 2-minute example
+          </Link>
+        </p>
+      ) : null}
 
       <SavedPapers ref={saved} openId={openId} onOpen={setOpenId} />
 
@@ -156,7 +176,6 @@ export function PapersStep() {
               <PaperResult
                 key={hit.externalId}
                 hit={hit}
-                topic={project.state.interest}
                 saved={papers.some((paper) => paper.externalId === hit.externalId)}
                 saving={savingId === hit.externalId}
                 onSave={() => void savePaper(hit)}
@@ -178,14 +197,12 @@ function byline(paper: Pick<PaperHit, "authors" | "year">) {
 
 function PaperResult({
   hit,
-  topic,
   saved,
   saving,
   onSave,
   onDiscuss,
 }: {
   hit: PaperHit;
-  topic: string;
   saved: boolean;
   saving: boolean;
   onSave: () => void;
@@ -202,7 +219,7 @@ function PaperResult({
     setError(null);
     try {
       const body = await api<{ explanation: PaperExplanation }>("/api/papers/explain", {
-        body: { title: hit.title, abstract: hit.abstract?.slice(0, 12000), topic },
+        body: { title: hit.title, abstract: hit.abstract?.slice(0, 12000) },
       });
       setExplanation(body.explanation);
     } catch (explainError) {
@@ -227,7 +244,7 @@ function PaperResult({
         <Explanation explanation={explanation} />
       ) : hit.abstract ? (
         <details className="group text-sm leading-relaxed text-slate-300">
-          <summary className="cursor-pointer list-none">
+          <summary className="cursor-pointer list-none pointer-coarse:pb-2">
             <span className="line-clamp-2 group-open:hidden">{hit.abstract}</span>
             <span className="text-sky-300 group-open:hidden">Read the full summary</span>
             <span className="hidden text-sky-300 group-open:inline">Hide</span>
@@ -288,8 +305,15 @@ function Explanation({ explanation }: { explanation: PaperExplanation }) {
           ))}
         </dl>
       ) : null}
+      {explanation.lookFor.includes("?") ? (
+        <p>
+          <span className="font-medium text-amber-200">Look for this in the paper: </span>
+          {explanation.lookFor}
+        </p>
+      ) : null}
       <p className="text-xs text-slate-400">
-        Written by AI from the paper&apos;s summary. Check the paper before you rely on it.
+        Written by AI from the paper&apos;s summary. Check the paper before you rely on it,
+        and use your own words when you discuss it.
       </p>
     </div>
   );
@@ -433,7 +457,54 @@ function SavedPapers({
           ))}
         </ul>
       )}
+      {canSynthesize(project.state, papers) ? <ComparePapers /> : null}
       {done ? <Button onClick={() => goTo("question")}>Next: choose your question</Button> : null}
+    </section>
+  );
+}
+
+/** Opens once enough papers are discussed: the student puts them side by side. */
+function ComparePapers() {
+  const { project, papers } = useWorkspace();
+  const rows = discussedPapers(project.state, papers);
+  return (
+    <section className="space-y-3 border-t border-slate-800 pt-6" aria-labelledby="compare-heading">
+      <div className="space-y-1">
+        <h3 id="compare-heading" className="font-medium">
+          Now put your papers side by side
+        </h3>
+        <p className="text-sm leading-relaxed text-slate-300">
+          This is where new questions come from. Look for where your papers agree, where they differ,
+          and what none of them answers. Your coach will ask, but the ideas have to be yours.
+        </p>
+      </div>
+      <details className="text-sm" open={!isDiscussed(project.state, "synthesis", SYNTHESIS_TARGET)}>
+        <summary className="cursor-pointer py-1 text-sky-300 pointer-coarse:py-3">Your notes on each paper</summary>
+        <ul className="mt-2 max-h-80 space-y-3 overflow-y-auto pr-2">
+          {rows.map((paper) => {
+            const notes = findDiscussion(project.state, "paper", paper.externalId);
+            return (
+              <li key={paper.id} className="space-y-0.5 leading-relaxed">
+                <p className="font-medium">{paper.title}</p>
+                {LENSES.paper.slice(0, 2).map((lens) => {
+                  const said = answerFor(notes, lens.id);
+                  return said ? (
+                    <p key={lens.id} className="break-words text-slate-300">
+                      <span className="text-slate-400">{lens.label}: </span>
+                      {said}
+                    </p>
+                  ) : null;
+                })}
+              </li>
+            );
+          })}
+        </ul>
+      </details>
+      <DiscussionThread
+        kind="synthesis"
+        targetId={SYNTHESIS_TARGET}
+        finished="You compared your papers yourself. Your notes will be in your plan."
+      />
     </section>
   );
 }
@@ -452,6 +523,7 @@ function SavedPaper({
   onRemove: () => void;
 }) {
   const { project } = useWorkspace();
+  const [removing, setRemoving] = useState(false);
   const link = paper.openAccessUrl ?? paper.url;
   const discussed = isDiscussed(project.state, "paper", paper.externalId);
   return (
@@ -472,10 +544,23 @@ function SavedPaper({
           )}
           <p className="text-sm text-slate-400">{byline(paper)}</p>
         </div>
-        <Button variant="ghost" size="icon" aria-label={`Remove ${paper.title}`} onClick={onRemove}>
+        <Button variant="ghost" size="icon" aria-label={`Remove ${paper.title}`} onClick={() => (discussed ? setRemoving(true) : onRemove())}>
           <Trash2 className="text-slate-400" aria-hidden />
         </Button>
       </div>
+      {removing ? (
+        <ConfirmBox
+          question="Remove a paper you discussed?"
+          detail="It will no longer count toward your five or show in your plan. If you save the same paper again, your discussion comes back."
+          confirm="Remove paper"
+          cancel="Keep it"
+          onConfirm={() => {
+            setRemoving(false);
+            onRemove();
+          }}
+          onCancel={() => setRemoving(false)}
+        />
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant={discussed || open ? "outline" : "default"} aria-expanded={open} onClick={onToggle}>
           {discussed ? <Check className="text-emerald-300" aria-hidden /> : null}
@@ -484,7 +569,7 @@ function SavedPaper({
         <select
           aria-label={`How does ${paper.title} relate to your idea?`}
           value={paper.stance}
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-9 max-w-full rounded-md border pointer-coarse:h-11 pointer-coarse:text-base border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onChange={(event) => onStance(event.target.value)}
         >
           {Object.entries(STANCES).map(([value, label]) => (
@@ -497,7 +582,7 @@ function SavedPaper({
       {open ? (
         <>
           <details className="text-sm leading-relaxed text-slate-300" open={!discussed}>
-            <summary className="cursor-pointer text-sky-300">The paper&apos;s summary</summary>
+            <summary className="cursor-pointer py-1 text-sky-300 pointer-coarse:py-3">The paper&apos;s summary</summary>
             <p className="mt-2 max-h-56 overflow-y-auto pr-2">
               {paper.abstract ??
                 "This paper has no summary here. Open the paper and read its first page before you answer."}

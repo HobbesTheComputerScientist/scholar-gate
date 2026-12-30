@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { DocBackend, ProjectDoc } from "@/lib/db/doc-repo";
-import { projectStateSchema } from "@/lib/db/schema";
-import { emptyProjectState, type Profile } from "@/lib/db/types";
+import { parseProjectState } from "@/lib/db/schema";
+import { type Profile } from "@/lib/db/types";
 
 /**
  * On-disk store for guests, local accounts, and offline work. One JSON file
@@ -42,8 +42,7 @@ function storeFile(): string {
 
 /** Projects saved by an older version get defaults for newer fields. */
 function upgrade(state: ProjectDoc["project"]["state"]) {
-  const parsed = projectStateSchema.safeParse(state);
-  return parsed.success ? parsed.data : { ...emptyProjectState(), ...state };
+  return parseProjectState(state);
 }
 
 function readFile(file: string): StoreFile {

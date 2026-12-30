@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { api, messageOf } from "@/lib/client/api";
-import { streamChat } from "@/lib/client/stream-chat";
+import { ApiError, api, messageOf } from "@/lib/client/api";
+import { createSaveQueue, withEdit } from "@/lib/client/save-queue";
+import { isAnswered, streamChat } from "@/lib/client/stream-chat";
 import type {
   ChatMessage,
   Decision,
@@ -56,6 +57,27 @@ const PROFILE_LABELS: Record<string, string> = {
   constraints: "your limits",
 };
 
+/** Below this width the coach is a tab of its own (Tailwind's `lg`). */
+const isWide = () => window.matchMedia("(min-width: 1024px)").matches;
+
+/** Which step and tab the address points to, so Back, refresh, and links work. */
+function readAddress(): { step: StepId | null; view: "step" | "coach" } {
+  const query = new URL(window.location.href).searchParams;
+  const step = query.get("step");
+  return {
+    step: isStep(step) ? step : null,
+    view: query.get("view") === "coach" ? "coach" : "step",
+  };
+}
+
+function address(step: StepId, view: "step" | "coach"): URL {
+  const url = new URL(window.location.href);
+  url.searchParams.set("step", step);
+  if (view === "coach") url.searchParams.set("view", "coach");
+  else url.searchParams.delete("view");
+  return url;
+}
+
 const isStep = (value: string | null): value is StepId =>
   STEP_IDS.includes(value as StepId);
 
@@ -63,33 +85,100 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
   const [data, setData] = useState<Payload | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
+  const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "unsaved">("idle");
   const [step, setStep] = useState<StepId | null>(null);
   const [view, setView] = useState<"step" | "coach">("step");
   const [sending, setSending] = useState(false);
   const [notices, setNotices] = useState<string[]>([]);
+  /** A message the coach never answered, so it can be sent again. */
+  const [failed, setFailed] = useState<string | null>(null);
   const [busyPatchId, setBusyPatchId] = useState<string | null>(null);
   const main = useRef<HTMLElement>(null);
-  const saves = useRef(0);
+  const [queue] = useState(() =>
+    createSaveQueue({
+      send: async (edit) => {
+        const body = await api<{ project: Project }>(`/api/projects/${projectId}`, {
+          method: "PATCH",
+          body: edit,
+          // Lets the save finish if a phone puts the page to sleep.
+          keepalive: document.visibilityState === "hidden",
+        });
+        return body.project;
+      },
+      onStart: () => setSaving("saving"),
+      onSaved: (next) => {
+        setData((current) => (current ? { ...current, project: next } : current));
+        setSaving("saved");
+        setError(null);
+      },
+      onError: (saveError, kept) => {
+        setSaving(kept ? "unsaved" : "idle");
+        setError(
+          kept
+            ? `Your last change isn't saved yet. Keep this page open and we'll keep trying. ${messageOf(saveError)}`
+            : `That change wasn't saved. ${messageOf(saveError)}`,
+        );
+      },
+    }),
+  );
 
   const load = useCallback(async () => {
     const next = await api<Payload>(`/api/projects/${projectId}`);
-    setData(next);
+    setData({ ...next, project: withEdit(next.project, queue.unsaved()) });
     return next;
-  }, [projectId]);
+  }, [projectId, queue]);
+
+  // Send anything a lost connection left behind.
+  useEffect(() => {
+    const retry = () => queue.retry();
+    const onShow = () => document.visibilityState === "visible" && retry();
+    const timer = setInterval(retry, 15_000);
+    window.addEventListener("online", retry);
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", retry);
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, [queue]);
 
   useEffect(() => {
     void (async () => {
       try {
         const next = await load();
         const steps = getSteps(next.project.state, next.papers, next.decisions.length);
-        const wanted = new URL(window.location.href).searchParams.get("step");
-        setStep(isStep(wanted) ? wanted : currentStep(steps));
+        const wanted = readAddress();
+        const first = wanted.step ?? currentStep(steps);
+        setStep(first);
+        setView(wanted.view);
+        window.history.replaceState(null, "", address(first, wanted.view));
       } catch (firstError) {
         setLoadError(messageOf(firstError));
       }
     })();
   }, [load]);
+
+  // Names the browser tab, and the file when a plan is saved as a PDF.
+  const name = data?.project.name;
+  useEffect(() => {
+    if (!name) return;
+    document.title = `${name} | Hoothesis`;
+    return () => {
+      document.title = "Hoothesis";
+    };
+  }, [name]);
+
+  // The Back button or gesture returns to the last step instead of leaving.
+  useEffect(() => {
+    const onBack = () => {
+      const { step: earlier, view: tab } = readAddress();
+      if (earlier) setStep(earlier);
+      setView(tab);
+      main.current?.scrollTo({ top: 0 });
+    };
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, []);
 
   if (loadError) {
     return (
@@ -114,13 +203,20 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
   const steps = getSteps(project.state, papers, decisions.length);
   const active = steps.find((row) => row.id === step)!;
 
-  function goTo(next: StepId) {
+  function show(next: StepId, tab: "step" | "coach") {
+    // On a wide screen both are visible, so the tab isn't a place to go back to.
+    const to = isWide() ? "step" : tab;
+    const url = address(next, to);
+    if (url.href !== window.location.href) window.history.pushState(null, "", url);
     setStep(next);
-    setView("step");
-    const url = new URL(window.location.href);
-    url.searchParams.set("step", next);
-    window.history.replaceState(null, "", url);
+    setView(tab);
+  }
+
+  function goTo(next: StepId) {
+    show(next, "step");
     main.current?.scrollTo({ top: 0 });
+    // Keyboard and screen reader users land in the new step, not the old button.
+    requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
   }
 
   async function reload() {
@@ -131,41 +227,33 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
     }
   }
 
-  async function save(edit: StateEdit) {
-    const ticket = ++saves.current;
-    setSaving("saving");
-    setError(null);
-    // Show the change right away; the server's copy replaces it below.
-    setData((current) => {
-      if (!current) return current;
-      const { understoodConcepts, ...fields } = edit;
-      const state = { ...current.project.state, ...fields };
-      if (understoodConcepts) {
-        state.keyConcepts = state.keyConcepts.map((concept) => ({
-          ...concept,
-          understood: understoodConcepts.includes(concept.id),
-        }));
-      }
-      return { ...current, project: { ...current.project, state } };
-    });
-    try {
-      const body = await api<{ project: Project }>(`/api/projects/${projectId}`, {
-        method: "PATCH",
-        body: edit,
-      });
-      if (ticket === saves.current) {
-        setData((current) => (current ? { ...current, project: body.project } : current));
-        setSaving("saved");
-      }
-    } catch (saveError) {
-      setSaving("idle");
-      setError(`That change wasn't saved. ${messageOf(saveError)}`);
-    }
+  function save(edit: StateEdit) {
+    // Show the change right away; the server's copy replaces it once saved.
+    setData((current) =>
+      current ? { ...current, project: withEdit(current.project, edit) } : current,
+    );
+    queue.push(edit);
   }
 
   async function savePaperById(openAlexId: string) {
     await api("/api/papers", { body: { projectId, openAlexId } });
     await reload();
+  }
+
+  async function findAnswer(message: string): Promise<boolean> {
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      try {
+        const next = await api<Payload>(`/api/projects/${projectId}`);
+        if (isAnswered(next.messages, message, messages)) {
+          setData({ ...next, project: withEdit(next.project, queue.unsaved()) });
+          return true;
+        }
+      } catch {
+        // Still offline: keep trying for a moment.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+    }
+    return false;
   }
 
   async function send(message: string) {
@@ -181,6 +269,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
     });
     const replyId = `reply-${now}`;
     setSending(true);
+    setFailed(null);
     setNotices([]);
     setData((current) =>
       current
@@ -219,13 +308,24 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
           setNotices((current) => [...current, `I updated ${what} for you.`]);
         } else if (event.type === "error") {
           console.error("[chat]", event.message);
-          if (!gotText) addToReply("Sorry, I couldn't answer that. Please try again in a minute.");
+          if (gotText) return;
+          addToReply("Sorry, I couldn't answer that.");
+          setFailed(message);
         }
       });
       // The server has the final reply, suggestions, and any profile changes.
       if (gotText) await reload();
     } catch (sendError) {
-      if (!gotText) addToReply(`Sorry, that didn't go through. ${messageOf(sendError)}`);
+      // Phones cut the connection when the screen locks. The coach keeps
+      // writing, so look for the finished answer before giving up.
+      if (!(sendError instanceof ApiError) && (await findAnswer(message))) return;
+      if (gotText) {
+        setNotices(["The connection dropped, so this answer may be cut short."]);
+        setFailed(message);
+      } else {
+        addToReply(`Sorry, that didn't go through. ${messageOf(sendError)}`);
+        setFailed(message);
+      }
     } finally {
       setSending(false);
     }
@@ -252,10 +352,10 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
     save,
     reload,
     setProject: (next) =>
-      setData((current) => (current ? { ...current, project: next } : current)),
+      setData((current) => (current ? { ...current, project: withEdit(next, queue.unsaved()) } : current)),
     goTo,
     ask: (message) => {
-      setView("coach");
+      show(active.id, "coach");
       void send(message);
     },
     coachBusy: sending,
@@ -265,7 +365,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
 
   return (
     <WorkspaceProvider value={workspace}>
-      <div className="flex h-dvh flex-col print:block print:h-auto">
+      <div className="workspace flex flex-col print:block">
         <header className="flex items-center gap-3 border-b border-slate-800 px-3 py-2 print:hidden">
           <Button asChild variant="ghost" size="icon" aria-label="Back to your projects">
             <Link href="/">
@@ -274,19 +374,21 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
           </Button>
           <h1 className="min-w-0 flex-1 truncate font-semibold">{project.name}</h1>
           <p className="shrink-0 text-sm text-slate-400" role="status">
-            {saving === "saving" ? "Saving" : saving === "saved" ? "Saved" : ""}
+            {saving === "saving" ? "Saving" : saving === "saved" ? "Saved" : saving === "unsaved" ? "Not saved yet" : ""}
           </p>
         </header>
 
         <StepPills steps={steps} active={step} onSelect={goTo} />
 
-        <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[250px_minmax(0,1fr)_420px] print:block">
+        <main className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[250px_minmax(0,1fr)_420px] print:block">
           <StepSidebar steps={steps} active={step} onSelect={goTo} />
 
-          <main
+          <section
             ref={main}
+            tabIndex={-1}
+            aria-label={active.title}
             className={cn(
-              "relative min-h-0 overflow-y-auto lg:block print:block print:overflow-visible",
+              "relative outline-none min-h-0 overflow-y-auto lg:block print:block print:overflow-visible",
               view === "coach" && "hidden",
             )}
           >
@@ -301,9 +403,9 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
                 </>
               )}
             </div>
-          </main>
+          </section>
 
-          <aside
+          <section
             aria-label="Coach"
             className={cn(
               "min-h-0 border-slate-800 bg-slate-900/50 lg:block lg:border-l print:hidden",
@@ -311,21 +413,23 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
             )}
           >
             <CoachPanel
+              projectId={projectId}
               topic={project.state.interest}
               step={step}
               messages={messages}
               patches={patches}
               busyPatchId={busyPatchId}
               notices={notices}
+              failed={failed}
               sending={sending}
               visible={view === "coach"}
               onSend={(message) => void send(message)}
               onResolve={(id, action) => void resolve(id, action)}
             />
-          </aside>
-        </div>
+          </section>
+        </main>
 
-        <nav className="grid grid-cols-2 border-t border-slate-800 lg:hidden print:hidden" aria-label="View">
+        <nav className="hide-while-typing grid grid-cols-2 border-t border-slate-800 lg:hidden print:hidden" aria-label="View">
           {(
             [
               ["step", "Your step", PencilLine],
@@ -336,7 +440,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
               key={id}
               type="button"
               aria-pressed={view === id}
-              onClick={() => setView(id)}
+              onClick={() => show(active.id, id)}
               className={cn(
                 "flex min-h-14 items-center justify-center gap-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                 view === id ? "text-sky-300" : "text-slate-400",
@@ -428,7 +532,7 @@ function StepPills({ steps, active, onSelect }: NavProps) {
   return (
     <nav
       aria-label="Steps"
-      className="flex gap-1 overflow-x-auto border-b border-slate-800 px-2 py-2 [scrollbar-width:none] xl:hidden print:hidden"
+      className="hide-while-typing flex gap-1 overflow-x-auto border-b border-slate-800 px-2 py-2 [scrollbar-width:none] xl:hidden print:hidden"
     >
       {steps.map((step, index) => (
         <button

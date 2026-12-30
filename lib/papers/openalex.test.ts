@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildSearchParams,
   buildSearchQuery,
   decodeAbstract,
+  getOpenAlexWork,
+  searchOpenAlex,
   workToHit,
 } from "./openalex";
 
@@ -92,5 +94,36 @@ describe("workToHit", () => {
 
   it("drops works without a title", () => {
     expect(workToHit({ id: "https://openalex.org/W1", display_name: null })).toBeNull();
+  });
+});
+
+describe("withdrawn studies", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const work = (id: string, display_name: string, is_retracted = false) => ({
+    id: `https://openalex.org/${id}`, display_name, is_retracted,
+  });
+
+  it("never lists one, or the notice about one", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      return Response.json({
+        results: [
+          work("W1", "Naps restore memory", true),
+          work("W2", "Retraction—Naps restore memory"),
+          work("W3", "RETRACTED ARTICLE: Naps and words"),
+          work("W4", "Naps and memory in teens"),
+          work("W5", "Social withdrawal and sleep"),
+        ],
+      });
+    });
+    const hits = await searchOpenAlex("withdrawn naps test");
+    expect(hits.map((hit) => hit.externalId)).toEqual(["W4", "W5"]);
+    expect(asked[0]).toContain("is_retracted%3Afalse");
+  });
+
+  it("won't save one by its id, and says why", async () => {
+    vi.stubGlobal("fetch", async () => Response.json(work("W9", "Naps restore memory", true)));
+    await expect(getOpenAlexWork("W9")).rejects.toThrow(/withdrawn/);
   });
 });

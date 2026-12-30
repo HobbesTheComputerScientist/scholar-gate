@@ -18,18 +18,14 @@ export const maxDuration = 60;
 export async function POST(request: Request, context: Ctx) {
   try {
     const user = await requireUser();
-    guardAi(user.id);
     const { id } = await context.params;
     const { question } = inputSchema.parse(await request.json());
     const repo = await getRepo(user);
     const project = await repo.getProject(user.id, id);
     if (!project) return jsonError("Project not found.", 404);
+    guardAi(user.id);
     const papers = await repo.listPapers(user.id, id);
-    const review = await reviewQuestion(
-      question,
-      project.state,
-      papers.map((paper) => paper.title),
-    );
+    const review = await reviewQuestion(question, project.state, papers);
     return Response.json({ review });
   } catch (error) {
     return handleApiError(error);

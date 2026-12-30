@@ -1,4 +1,4 @@
-# Put Research Coach online
+# Put Hoothesis online
 
 The app needs a server (it keeps the AI key secret), so GitHub Pages can't run
 it. This guide uses Vercel for the app and your existing Supabase project for
@@ -27,7 +27,8 @@ Vercel publishes `main`, and republishes every time `main` changes.
 | `AI_DAILY_LIMIT_PER_USER` | optional | AI requests per person per day, 150 if unset |
 
    Leave out `GEMINI_API_KEY` if anyone under 18 will use the site: Google's
-   Gemini API terms don't allow that.
+   Gemini API terms don't allow that. A hosted app ignores the key anyway unless
+   `GEMINI_ALL_USERS_ARE_ADULTS=true`, which a student app must never set.
 4. **Deploy.** You get an address like `https://scholar-gate-xxxx.vercel.app`.
 
 ## 3. Tell Supabase about the new address
@@ -85,8 +86,10 @@ project is still there.
 ## If something breaks
 
 - Vercel > your project > **Logs** shows errors.
-- "The AI is busy": wait a minute, or check your usage at
+- "The AI is busy" or "has reached its limit": the message says how long to wait.
+  Check your usage at
   https://console.groq.com.
-- Nobody can sign in: check that the Supabase project isn't paused.
+- "We can't reach your saved projects" or nobody can sign in: check that the
+  Supabase project isn't paused.
 - Bad release: Vercel > **Deployments** > an older one > **Promote to
   Production**.

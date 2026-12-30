@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { QuestionReview } from "@/lib/ai/study-aids";
 import { api, messageOf } from "@/lib/client/api";
+import { dropDrafts, useDraft } from "@/lib/client/use-draft";
+import { SYNTHESIS_TARGET, answerFor, findDiscussion } from "@/lib/discussions";
 import { cn } from "@/lib/utils";
-import { Chip, ErrorNote, FieldLabel, StepIntro, Working } from "@/src/components/ui-bits";
+import { AiNote, Chip, ErrorNote, FieldLabel, StepIntro, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
 
 const VERDICTS: Record<QuestionReview["tests"][number]["verdict"], string> = {
@@ -21,20 +23,14 @@ const GAP_FRAME = "The papers I found show ___, but they don't tell us ___.";
 export function QuestionStep() {
   const { project, decisions, reload, goTo, ask, coachBusy } = useWorkspace();
   const { state } = project;
-  const [question, setQuestion] = useState(state.chosenQuestion ?? "");
-  const [gap, setGap] = useState(state.noveltyClaim ?? "");
-  const [why, setWhy] = useState(decisions.at(-1)?.rationale ?? "");
+  // Their own words from comparing papers: the natural start of a gap.
+  const missing = answerFor(findDiscussion(state, "synthesis", SYNTHESIS_TARGET), "gap");
+  const [question, setQuestion] = useDraft(`question-${project.id}`, state.chosenQuestion ?? "");
+  const [gap, setGap] = useDraft(`gap-${project.id}`, state.noveltyClaim ?? "");
+  const [why, setWhy] = useDraft(`why-${project.id}`, decisions.at(-1)?.rationale ?? "");
   const [review, setReview] = useState<{ of: string; review: QuestionReview } | null>(null);
   const [busy, setBusy] = useState<"review" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  // Take suggestions the student accepted from the coach.
-  const [seen, setSeen] = useState({ q: state.chosenQuestion, g: state.noveltyClaim });
-  if (seen.q !== state.chosenQuestion || seen.g !== state.noveltyClaim) {
-    setSeen({ q: state.chosenQuestion, g: state.noveltyClaim });
-    if (seen.q !== state.chosenQuestion) setQuestion(state.chosenQuestion ?? "");
-    if (seen.g !== state.noveltyClaim) setGap(state.noveltyClaim ?? "");
-  }
 
   async function getReview() {
     setBusy("review");
@@ -57,6 +53,7 @@ export function QuestionStep() {
     setError(null);
     try {
       await api(`/api/projects/${project.id}/question`, { body: { question, gap, why } });
+      dropDrafts(`question-${project.id}`, `gap-${project.id}`, `why-${project.id}`);
       await reload();
       goTo("plan");
     } catch (saveError) {
@@ -135,6 +132,9 @@ export function QuestionStep() {
               <span className="font-medium text-sky-300">Think about: </span>
               {review.review.nextStep}
             </p>
+            <AiNote>
+              This feedback is from an AI that hasn&apos;t read every study, so it can be wrong. You decide.
+            </AiNote>
           </div>
         ) : null}
       </section>
@@ -147,6 +147,9 @@ export function QuestionStep() {
         />
         {gap.trim() ? null : (
           <div className="flex flex-wrap gap-2">
+            {missing ? (
+              <Chip onClick={() => setGap(missing)}>Start from what I wrote when I compared papers</Chip>
+            ) : null}
             <Chip onClick={() => setGap(GAP_FRAME)}>{GAP_FRAME}</Chip>
             <Chip
               disabled={coachBusy}

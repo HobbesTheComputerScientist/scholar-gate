@@ -16,7 +16,7 @@ import {
 } from "@/lib/orient/check";
 import { isInterestSpecific } from "@/lib/phases/gates";
 import { cn } from "@/lib/utils";
-import { ErrorNote, StepIntro, Working } from "@/src/components/ui-bits";
+import { AiNote, ErrorNote, StepIntro, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
 
 type Question = Omit<OrientCheckQuestion, "rubric" | "correctOption" | "explanation" | "hint">;
@@ -198,7 +198,7 @@ export function QuizStep() {
             {noLesson
               ? "Tip: do the lesson first. The quiz is based on it. "
               : `Tip: you have ${unread} ${unread === 1 ? "idea" : "ideas"} left in the lesson. `}
-            <button type="button" className="underline underline-offset-4" onClick={() => goTo("learn")}>
+            <button type="button" className="underline underline-offset-4 pointer-coarse:py-3" onClick={() => goTo("learn")}>
               Go to the lesson
             </button>
           </p>
@@ -234,7 +234,7 @@ export function QuizStep() {
                 aria-label={`Question ${i + 1}${isBlankAnswer(answers[q.id] ?? "") ? "" : " (answered)"}`}
                 aria-current={i === index ? "step" : undefined}
                 onClick={() => setIndex(i)}
-                className="block w-full py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="block w-full py-2 pointer-coarse:py-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span
                   className={cn(
@@ -389,6 +389,10 @@ function QuizResults({
             : `Great work. To open Part 2, finish one more thing: ${todo?.title ?? "Part 1"}.`
           : `You got ${right} of ${quiz.questions.length} right and need ${ORIENT_CHECK_PASS_SCORE}%. Read why you missed these, then take a new quiz with new questions.`}
       </StepIntro>
+      <AiNote>
+        An AI wrote this quiz and graded your written answers, so it can be wrong. This score only opens
+        the next part of the app: it isn&apos;t a school grade. If a grade looks off, show it to a teacher.
+      </AiNote>
 
       {!quiz.passed && review.length > 0 ? (
         <section className="space-y-2">

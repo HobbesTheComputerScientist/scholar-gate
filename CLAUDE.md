@@ -1,6 +1,9 @@
 @AGENTS.md
 
-# Research Coach
+# Hoothesis
+
+(Was "Research Coach". Env names, `__researchCoach…` globals, cookies, and
+storage keys keep the old name on purpose: renaming them would lose data.)
 
 Web app that coaches high school and early college students through
 **starting** a research project (any field), from a vague interest to a
@@ -25,10 +28,25 @@ shadcn/ui, Supabase (auth + Postgres + RLS), Groq (primary) and Google Gemini
   accepts. Exception: `update_profile` fields are applied directly, except
   that a topic which is already specific is only replaced with their OK.
 - `lib/prompt/assemble.ts` stays a pure function with tests.
-- Papers step needs 5 saved and 5 discussed (`PAPERS_NEEDED`) before a question
-  can be chosen; the server enforces it (`canChooseQuestion`).
-- All tables use RLS scoped to `auth.uid()`.
+- Papers step needs 5 saved, 5 discussed (`PAPERS_NEEDED`), and the papers
+  compared with each other (`state.synthesis`) before a question
+  can be chosen; the server enforces it (`canChooseQuestion`). Only the question
+  route sets `chosenQuestion` / `noveltyClaim`; coach suggestions become ideas.
+- All tables use RLS scoped to `auth.uid()`. School tables (`0004_schools.sql`,
+  not used by the app yet) add roles; see `docs/SCHOOLS.md`. Any new table needs
+  a test in `supabase/tests/`.
+- On Vercel, never fall back to local storage: throw `DatabaseUnavailableError`.
+- Gemini stays off when hosted (`getGeminiApiKey`): its terms bar under-18 apps.
+- Answers copied from an abstract or the coach are refused before any AI call,
+  and a coach suggestion keeps only what the student said (`lib/own-words.ts`).
+- Steps and the phone's Coach tab live in the address (`?step=&view=`); change
+  them with `goTo` / `show` so Back works. Touch targets are at least 44 px
+  (`pointer-coarse:`). New `localStorage` drafts use `useDraft` and a key that
+  `clearDrafts` knows.
+- After changing a coach prompt, run `npm run eval` and read the replies.
 - Validate API input and tool output with zod.
+- Withdrawn studies are never listed or saved (`isWithdrawn`).
+- Never claim legal compliance; see `docs/POLICY_CHECKLIST.md`.
 - Change project state only through `repo.mutateProjectState(edit)`; `edit`
   may run again on a conflict, so keep it pure.
 
@@ -38,7 +56,7 @@ shadcn/ui, Supabase (auth + Postgres + RLS), Groq (primary) and Google Gemini
 src/app/page.tsx                 home: topic box, guest start, project list
 src/app/projects/[id]/page.tsx   workspace
 src/app/api/
-  auth  me                       sign-in, guest mode, session + storage mode
+  auth  me  me/data              sign-in, session + storage mode, export / delete
   chat                           SSE coach reply
   angles                         narrower topics for a broad interest
   papers  papers/[id]            save (full hit or OpenAlex id) / tag / remove
@@ -46,12 +64,14 @@ src/app/api/
   patches/[id]                   accept or reject a coach suggestion
   projects  projects/[id]        list + create / read, edit, delete
   projects/[id]/lesson           write the lesson (optional new level)
+  projects/[id]/lesson/ideas     add or remove one lesson idea
   projects/[id]/lesson/respond   feedback on a lesson answer
   projects/[id]/discuss          one answer about an idea or a paper
   projects/[id]/search-plan      improve the student's search words
   projects/[id]/orient-check     the quiz: list / start / submit
   projects/[id]/question-review  feedback on a question (not saved)
   projects/[id]/question         save question + gap + reason
+src/app/example/page.tsx         worked example (made-up studies, no AI)
 src/app/privacy/page.tsx         plain-words privacy and AI page
 src/components/
   workspace-shell.tsx            layout, data loading, step nav, chat state
@@ -60,20 +80,27 @@ src/components/
   discussion.tsx                 guided discussion, used for ideas and papers
   coach-panel.tsx  suggestions.tsx  markdown.tsx  auto-field.tsx  ui-bits.tsx
 components/ui/                   shadcn button, dialog, input, textarea
-lib/client/                      browser fetch helper + SSE reader
+lib/client/                      fetch helper, SSE reader, drafts, save-queue.ts
 lib/db/                          types, zod schemas, repo interface, storage
 lib/auth/  lib/supabase/         sessions, guest cookie, Supabase clients
 lib/phases/gates.ts  steps.ts    Part 1 exit criteria / the seven steps
 lib/orient/                      quiz: ai-check.ts (write, grade), check.ts (score)
 lib/discussions.ts  learning-links.ts  see "Lessons and discussions"
-lib/api/limit.ts                 AI requests per person
+lib/api/limit.ts  once.ts        AI requests per person / share a running request
+lib/own-words.ts                 spots pasted, repeated, or coach-written text
 lib/orient/stated-question.ts    spots "I wonder if…" ideas in chat
 lib/prompt/assemble.ts           the coach's master prompt
+lib/prompt/comparing.ts          when to say "comparing is yours"
 lib/ai/run-coach.ts  tools.ts    tool loop and tool declarations
 lib/ai/study-aids.ts             lesson, angles, paper explainer, question review
 lib/ai/json.ts groq.ts gemini.ts providers
+lib/ai/backstage.ts              keeps the coach's instructions out of replies
 lib/papers/  lib/patches/        OpenAlex client / applying edits + suggestions
 lib/plan.ts                      the finished plan as Markdown
+lib/account.ts                   download or delete all of a person's data
+src/app/api/tests/               routes against a temporary store, AI faked
+evals/                           live coach checks (`npm run eval`)
+supabase/tests/                  migrations and access rules on a real Postgres
 lib/summaries/rolling.ts         recap every 20 messages
 ```
 
@@ -128,7 +155,8 @@ Accepting a suggestion only adds to lists (`applySuggestion`), since it may be
 older than the student's latest edits.
 
 **Groq free tier:** about 8,000 tokens a minute and 100 requests per model.
-Reserved output (`max_completion_tokens`) counts, so keep it small.
+Reserved output (`max_completion_tokens`) counts, so keep it small. When every
+model is over its limit, `AiBusyError` carries the real wait to the student.
 `firstThatWorks` rotates three models and waits up to 12 s for a short limit.
 Simple rewrites pass `light: true` to use the smaller model.
 
@@ -145,11 +173,13 @@ explanations: keep it that way. No offline fallback.
 
 - `LEVELS` (`lib/ai/levels.ts`) turns `experienceLevel` into how lessons,
   quizzes, and the coach pitch things.
+- Lesson size is flexible (`lib/lesson.ts`): never assume five ideas.
 - `KeyConcept` holds each idea's guess, practice question, task, and links.
   Links come only from `lib/learning-links.ts` (YouTube, Frontiers for Young
   Minds or review papers via OpenAlex, Wikipedia), never from the model.
 - `lib/discussions.ts` is the pure state machine for idea and paper
-  discussions (`state.discussions`, papers keyed by `externalId`);
+  discussions (`state.discussions`, papers keyed by `externalId`) and for
+  comparing papers (`state.synthesis`). The coach never writes the comparison;
   `lib/ai/discuss.ts` judges answers and words the next question.
 - Every AI route calls `guardAi(user.id)` (`lib/api/limit.ts`).
 
@@ -157,7 +187,8 @@ explanations: keep it that way. No offline fallback.
 
 `searchOpenAlex(query, { mode, limit })`: `general`, `foundational` (reranked
 by citations), `conflicting` (adds critique terms). Saved hits use
-`source: "openalex"` and the short work id. `source` keeps older values so old
+`source: "openalex"` and the short work id. Lookups are cached for an hour and
+retried once (`lib/papers/cache.ts`). `source` keeps older values so old
 rows load.
 
 ## Environment

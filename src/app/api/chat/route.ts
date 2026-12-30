@@ -37,17 +37,24 @@ export async function POST(request: Request) {
     guardAi(user.id);
     const { projectId, message } = chatInputSchema.parse(await request.json());
     const repo = await getRepo(user);
-    const project = await repo.getProject(user.id, projectId);
+    const [project, before] = await Promise.all([
+      repo.getProject(user.id, projectId),
+      repo.listRecentMessages(user.id, projectId, 1),
+    ]);
     if (!project) {
       return jsonError("Project not found.", 404);
     }
 
-    await repo.insertMessage({
-      userId: user.id,
-      projectId,
-      role: "user",
-      content: message,
-    });
+    // "Send it again" after a failure: the first copy is already saved.
+    const last = before.at(-1);
+    if (last?.role !== "user" || last.content !== message) {
+      await repo.insertMessage({
+        userId: user.id,
+        projectId,
+        role: "user",
+        content: message,
+      });
+    }
 
     const [papers, decisions, recent, latest] = await Promise.all([
       repo.listPapers(user.id, projectId),
@@ -151,7 +158,7 @@ export async function POST(request: Request) {
           if (
             idea &&
             !offeredIdea &&
-            currentProject.state.phase === "orient" &&
+            !currentProject.state.chosenQuestion &&
             !currentProject.state.candidateQuestions.some((q) => q.text === idea)
           ) {
             const patch = await repo.insertPatch({

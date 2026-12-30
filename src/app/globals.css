@@ -64,8 +64,33 @@ body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
+/* Keep content clear of the notch, rounded corners, and home bar on phones. */
+.safe-area {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.workspace {
+  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+/* Typing on a phone: the keyboard leaves little room, so step aside. */
+@media (max-height: 560px) and (max-width: 1023px) {
+  .workspace:has(textarea:focus, input:focus, form:focus-within) .hide-while-typing {
+    display: none;
+  }
+}
+
 /* Printing a finished plan: dark ink on white paper. */
+@page {
+  margin: 18mm 16mm;
+}
 @media print {
+  .safe-area {
+    padding: 0;
+  }
+  .workspace {
+    height: auto;
+  }
   body,
   .print-area,
   .print-area * {
@@ -75,5 +100,22 @@ body {
   .print-area {
     border: 0 !important;
     padding: 0 !important;
+  }
+  .print-area * {
+    border-color: #999 !important;
+  }
+  /* The project's name leads the page. */
+  .print-area > div > :first-child {
+    font-size: 1.5rem;
+    margin-bottom: 0.75rem;
+  }
+  /* Never strand a heading at the bottom of a page or split one note. */
+  .print-area :is(h3, h4, h5) {
+    break-after: avoid;
+  }
+  .print-area :is(p, li li) {
+    break-inside: avoid;
+    orphans: 3;
+    widows: 3;
   }
 }

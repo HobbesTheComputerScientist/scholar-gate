@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { SYNTHESIS_TARGET } from "@/lib/discussions";
 import {
   canEnterFindQuestion,
+  canSynthesize,
   evaluateFindQuestionGates,
   evaluateOrientGates,
   isInterestSpecific,
@@ -112,7 +114,7 @@ describe("phase gates", () => {
     ).toThrow();
   });
 
-  it("requires five discussed papers before a question can be chosen", () => {
+  it("requires five discussed and compared papers before a question can be chosen", () => {
     const state = {
       ...emptyProjectState(),
       phase: "find_question" as const,
@@ -144,13 +146,20 @@ describe("phase gates", () => {
       ...state,
       chosenQuestion: null,
       discussions: papers.map((paper) => finished("paper", paper.externalId)),
+      synthesis: finished("synthesis", SYNTHESIS_TARGET),
     } as unknown as typeof state;
+    // Discussing them one by one is not enough: they must be compared.
+    expect(open({ ...discussed, synthesis: null }, papers)).toBe(false);
+    expect(canSynthesize({ ...discussed, synthesis: null }, papers)).toBe(true);
+    expect(canSynthesize(discussed, papers.slice(1))).toBe(false);
     expect(open({ ...discussed, discussions: discussed.discussions.slice(1) }, papers)).toBe(false);
     expect(open(discussed, papers.slice(1))).toBe(false);
     expect(open(discussed, papers)).toBe(true);
     // Projects finished before this rule existed are not locked out.
     expect(open(state, [], 1)).toBe(true);
-    Object.assign(state, { discussions: discussed.discussions });
+    const older = { ...state, discussions: discussed.discussions };
+    expect(getSteps(older, papers, 1).filter((step) => step.part === 2).every((step) => step.done)).toBe(true);
+    Object.assign(state, { discussions: discussed.discussions, synthesis: discussed.synthesis });
 
     expect(
       evaluateFindQuestionGates(state, papers, 0).find((c) => c.id === "decision")

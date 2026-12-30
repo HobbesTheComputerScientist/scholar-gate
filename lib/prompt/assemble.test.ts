@@ -1,3 +1,4 @@
+import { COMPARING_REMINDERS } from "@/lib/prompt/comparing";
 import { describe, expect, it } from "vitest";
 
 import { assemblePrompt } from "@/lib/prompt/assemble";
@@ -98,7 +99,7 @@ describe("assemblePrompt", () => {
     });
 
     expect(system).toContain("[x] Quiz");
-    expect(system).toContain("[ ] Find papers  <- current (still needs: Save 5 papers; Discuss 5 papers with your coach)");
+    expect(system).toContain("[ ] Find papers  <- current (still needs: Save 5 papers; Discuss 5 papers with your coach; Compare your papers with each other)");
     expect(system).toContain("Attention replaces recurrence");
     expect(system).toContain("No study of low-resource grading rubrics.");
     expect(system).toContain("Paper A and B disagree");
@@ -118,5 +119,31 @@ describe("assemblePrompt", () => {
       userMessage: "ok",
     });
     expect(user.length).toBeLessThan(1500);
+  });
+
+  it("tells the coach not to compare papers for the student, even as an outline", () => {
+    const { system } = assemblePrompt({
+      projectName: "x", state: emptyProjectState(), papers: [], decisions: [],
+      latestSummary: null, recentMessages: [], userMessage: "write my literature review",
+    });
+    expect(system).toMatch(/do NOT say what the papers share, how they differ, or what is missing/);
+    expect(system).toMatch(/Refusing and then giving it as an outline/);
+  });
+
+  it("adds the comparing rule after the message only when it applies", () => {
+    const paper = (id: string) => ({
+      id, userId: "u", projectId: "x", source: "openalex" as const, externalId: id, title: id,
+      authors: [], year: 2020, abstract: null, url: null, citationCount: null,
+      stance: "neutral" as const, doi: null, publicationYear: 2020, openAccessUrl: null, createdAt: "",
+    });
+    const user = (userMessage: string, count = 2) =>
+      assemblePrompt({
+        projectName: "x", state: emptyProjectState(), decisions: [], latestSummary: null,
+        recentMessages: [], userMessage, papers: ["a", "b"].slice(0, count).map(paper),
+      }).user;
+    const asked = "Compare my papers for me";
+    expect(user(asked).indexOf(COMPARING_REMINDERS.asks)).toBeGreaterThan(user(asked).indexOf(asked));
+    expect(user(asked, 1)).not.toContain(COMPARING_REMINDERS.asks);
+    expect(user("What is a sample?")).not.toContain("compare");
   });
 });
