@@ -355,7 +355,7 @@ export default function HomePage() {
                   {row.them}
                 </p>
                 <p className="text-pretty text-sm leading-relaxed">
-                  <span className="block font-medium text-sky-300">Research Coach</span>
+                  <span className="block font-medium text-sky-300">Hoothesis</span>
                   {row.us}
                 </p>
               </li>

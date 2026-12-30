@@ -162,9 +162,9 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
   const name = data?.project.name;
   useEffect(() => {
     if (!name) return;
-    document.title = `${name} | Research Coach`;
+    document.title = `${name} | Hoothesis`;
     return () => {
-      document.title = "Research Coach";
+      document.title = "Hoothesis";
     };
   }, [name]);
 

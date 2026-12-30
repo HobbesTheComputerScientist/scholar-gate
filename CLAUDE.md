@@ -1,6 +1,9 @@
 @AGENTS.md
 
-# Research Coach
+# Hoothesis
+
+(Was "Research Coach". Env names, `__researchCoach…` globals, cookies, and
+storage keys keep the old name on purpose: renaming them would lose data.)
 
 Web app that coaches high school and early college students through
 **starting** a research project (any field), from a vague interest to a
@@ -61,6 +64,7 @@ src/app/api/
   patches/[id]                   accept or reject a coach suggestion
   projects  projects/[id]        list + create / read, edit, delete
   projects/[id]/lesson           write the lesson (optional new level)
+  projects/[id]/lesson/ideas     add or remove one lesson idea
   projects/[id]/lesson/respond   feedback on a lesson answer
   projects/[id]/discuss          one answer about an idea or a paper
   projects/[id]/search-plan      improve the student's search words
@@ -169,6 +173,7 @@ explanations: keep it that way. No offline fallback.
 
 - `LEVELS` (`lib/ai/levels.ts`) turns `experienceLevel` into how lessons,
   quizzes, and the coach pitch things.
+- Lesson size is flexible (`lib/lesson.ts`): never assume five ideas.
 - `KeyConcept` holds each idea's guess, practice question, task, and links.
   Links come only from `lib/learning-links.ts` (YouTube, Frontiers for Young
   Minds or review papers via OpenAlex, Wikipedia), never from the model.

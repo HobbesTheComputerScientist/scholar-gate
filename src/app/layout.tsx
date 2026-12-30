@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Research Coach",
+  title: "Hoothesis",
   // Opened from an iPhone home screen, it fills the screen like an app.
-  appleWebApp: { capable: true, title: "Research", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Hoothesis", statusBarStyle: "black-translucent" },
   // Beta: shared by link, not by search engines.
   robots: { index: false },
   description:

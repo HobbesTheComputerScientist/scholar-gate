@@ -1,9 +1,9 @@
 ---
-description: Research Coach architecture — product scope, stack, and hard constraints
+description: Hoothesis architecture — product scope, stack, and hard constraints
 alwaysApply: true
 ---
 
-# Research Coach
+# Hoothesis
 
 Web app that guides high school and early college students through starting a research project in any
 field. Core differentiator: the AI never loses project context. Structured

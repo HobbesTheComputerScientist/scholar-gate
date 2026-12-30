@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Logo } from "@/src/components/logo";
 import { YourData } from "@/src/components/your-data";
 
-export const metadata: Metadata = { title: "Privacy and AI | Research Coach" };
+export const metadata: Metadata = { title: "Privacy and AI | Hoothesis" };
 
 const SECTIONS = [
   {
@@ -37,7 +37,7 @@ export default function PrivacyPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-10 px-4 py-6 sm:px-6">
       <header>
-        <Link href="/" aria-label="Research Coach home">
+        <Link href="/" aria-label="Hoothesis home">
           <Logo />
         </Link>
       </header>
@@ -59,7 +59,7 @@ export default function PrivacyPage() {
           <YourData />
         </section>
         <p className="text-sm text-slate-400">
-          Research Coach is in beta. It&apos;s for people 13 and older. If you&apos;re under
+          Hoothesis is in beta. It&apos;s for people 13 and older. If you&apos;re under
           18, you need a parent&apos;s or guardian&apos;s permission to make an account.
         </p>
       </main>

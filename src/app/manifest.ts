@@ -1,11 +1,11 @@
 import type { MetadataRoute } from "next";
 
-/** Lets phones and laptops add Research Coach to the home screen or dock. */
+/** Lets phones and laptops add Hoothesis to the home screen or dock. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Research Coach",
-    short_name: "Research",
+    name: "Hoothesis",
+    short_name: "Hoothesis",
     description:
       "A friendly coach that helps students turn curiosity into a research question of their own.",
     start_url: "/",

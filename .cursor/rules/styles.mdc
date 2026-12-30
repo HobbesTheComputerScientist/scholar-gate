@@ -1,5 +1,5 @@
 ---
-description: Tailwind and shadcn/ui styling conventions for Research Coach
+description: Tailwind and shadcn/ui styling conventions for Hoothesis
 globs: **/*.css,src/app/**/*.tsx,src/components/**/*.tsx,components/ui/**/*.tsx
 alwaysApply: false
 ---

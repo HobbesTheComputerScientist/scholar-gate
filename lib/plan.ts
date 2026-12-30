@@ -73,7 +73,7 @@ function changes(project: Project, papers: Paper[]): string {
 
 /** True for every project, whatever the student wrote. */
 const AI_NOTE =
-  "I used Research Coach, an AI tutor, to learn about my topic and get questions and feedback on my ideas. It is designed not to write my question, my notes, or my comparison of the papers for me. AI can make mistakes, so I should check important facts in the papers themselves.";
+  "I used Hoothesis, an AI tutor, to learn about my topic and get questions and feedback on my ideas. It is designed not to write my question, my notes, or my comparison of the papers for me. AI can make mistakes, so I should check important facts in the papers themselves.";
 
 /**
  * The student's finished plan: what they wrote and saved, plus a short note

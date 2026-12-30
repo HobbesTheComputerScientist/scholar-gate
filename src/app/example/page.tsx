@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/src/components/logo";
 
-export const metadata: Metadata = { title: "See an example | Research Coach" };
+export const metadata: Metadata = { title: "See an example | Hoothesis" };
 
 const PROJECT_ID = /^[0-9a-f-]{36}$/i;
 
@@ -22,7 +22,7 @@ export default async function ExamplePage({
   return (
     <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
       <header className="flex items-center justify-between gap-3">
-        <Link href="/" aria-label="Research Coach home" className="pointer-coarse:py-2">
+        <Link href="/" aria-label="Hoothesis home" className="pointer-coarse:py-2">
           <Logo />
         </Link>
         <Button asChild size="sm" variant="ghost">

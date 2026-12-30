@@ -16,7 +16,7 @@ export async function GET() {
     return new Response(JSON.stringify(data, null, 2), {
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="research-coach-data.json"',
+        "Content-Disposition": 'attachment; filename="hoothesis-data.json"',
         "Cache-Control": "no-store",
       },
     });

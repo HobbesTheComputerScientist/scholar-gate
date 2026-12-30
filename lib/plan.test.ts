@@ -55,7 +55,7 @@ describe("buildPlan", () => {
     expect(plan).not.toContain("My limits");
     // One answer each, so there is no change to show.
     expect(plan).not.toContain("How my thinking changed");
-    expect(plan).toMatch(/## How I used AI\n\nI used Research Coach, an AI tutor/);
+    expect(plan).toMatch(/## How I used AI\n\nI used Hoothesis, an AI tutor/);
   });
 
   it("shows a first answer next to the better one that followed it", () => {

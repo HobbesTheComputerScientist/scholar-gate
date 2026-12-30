@@ -1,4 +1,4 @@
-# Put Research Coach online
+# Put Hoothesis online
 
 The app needs a server (it keeps the AI key secret), so GitHub Pages can't run
 it. This guide uses Vercel for the app and your existing Supabase project for

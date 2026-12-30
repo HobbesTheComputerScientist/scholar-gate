@@ -10,7 +10,7 @@ export function LogoMark({ className }: { className?: string }) {
       viewBox="0 0 64 64"
       className={cn("size-8", className)}
       role="img"
-      aria-label="Research Coach owl logo"
+      aria-label="Hoothesis owl logo"
     >
       <defs>
         <linearGradient id="rc-owl-tile" x1="0" y1="0" x2="1" y2="1">
@@ -75,7 +75,7 @@ export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
       <LogoMark />
-      <span className="text-sm font-semibold tracking-tight">Research Coach</span>
+      <span className="text-sm font-semibold tracking-tight">Hoothesis</span>
     </span>
   );
 }

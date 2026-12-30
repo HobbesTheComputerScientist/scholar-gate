@@ -1,5 +1,5 @@
 ---
-description: UI component patterns for Research Coach (step nav, step content, coach)
+description: UI component patterns for Hoothesis (step nav, step content, coach)
 globs: src/components/**/*.tsx,components/**/*.tsx,src/app/**/*.tsx
 alwaysApply: false
 ---

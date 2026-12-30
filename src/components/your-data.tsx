@@ -35,7 +35,7 @@ export function YourData() {
       );
       const link = document.createElement("a");
       link.href = url;
-      link.download = "research-coach-data.json";
+      link.download = "hoothesis-data.json";
       link.click();
       URL.revokeObjectURL(url);
     } catch (downloadError) {
