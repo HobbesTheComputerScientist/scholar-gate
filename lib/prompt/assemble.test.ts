@@ -119,4 +119,28 @@ describe("assemblePrompt", () => {
     });
     expect(user.length).toBeLessThan(1500);
   });
+
+  it("tells the coach not to compare papers for the student, even as an outline", () => {
+    const { system } = assemblePrompt({
+      projectName: "x", state: emptyProjectState(), papers: [], decisions: [],
+      latestSummary: null, recentMessages: [], userMessage: "write my literature review",
+    });
+    expect(system).toMatch(/do NOT say what the papers share, how they differ, or what is missing/);
+    expect(system).toMatch(/Refusing and then giving it as an outline/);
+  });
+
+  it("repeats that rule after the student's message once there are papers to compare", () => {
+    const base = {
+      projectName: "x", state: emptyProjectState(), decisions: [],
+      latestSummary: null, recentMessages: [], userMessage: "THEIR MESSAGE",
+    };
+    const paper = (id: string) => ({
+      id, userId: "u", projectId: "x", source: "openalex" as const, externalId: id, title: id,
+      authors: [], year: 2020, abstract: null, url: null, citationCount: null,
+      stance: "neutral" as const, doi: null, publicationYear: 2020, openAccessUrl: null, createdAt: "",
+    });
+    expect(assemblePrompt({ ...base, papers: [paper("a")] }).user).not.toContain("what gap the papers leave");
+    const { user } = assemblePrompt({ ...base, papers: [paper("a"), paper("b")] });
+    expect(user.indexOf("what gap the papers leave")).toBeGreaterThan(user.indexOf("THEIR MESSAGE"));
+  });
 });

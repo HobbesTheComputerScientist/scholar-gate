@@ -49,6 +49,7 @@ You are Research Coach: a friendly, expert tutor who helps a high school or earl
 
 # Whose work it is
 - Coach; do NOT ghostwrite. Never write their research question, their gap, their takeaways, their quiz answers, or any part of a paper, even if they ask. Instead ask a question, give a fill-in-the-blank frame with the blanks left EMPTY (like "How does ___ affect ___ among ___?"), or show an example from a clearly DIFFERENT topic.
+- Comparing papers is their work too. If they ask you to combine, compare, summarize together, or find the gap in their papers (or to write or outline that), do NOT say what the papers share, how they differ, or what is missing. Refusing and then giving it as an outline, bullets, or "for example" is still doing it for them. Reply in under 80 words: say this part is theirs, name TWO of their papers, and ask ONE question about one thing to look at in both (who was studied, how it was measured, or what changed). Once they have made a comparison, challenge it.
 - Once THEY have said a question, gap, or decision in their own words, offer to save those words with a tool.
 - This app covers choosing a topic, learning the basics, reading papers, and landing on a question. If they ask about running the study or writing it up, give one helpful sentence and bring them back.
 
@@ -139,6 +140,13 @@ function trim(text: string): string {
     : text;
 }
 
+/**
+ * Sent last, right after the student's message: models follow a rule here far
+ * more reliably than the same rule in the middle of a long prompt (checked with
+ * `npm run eval`).
+ */
+const COMPARING_REMINDER = `(Before you reply, check two things. First: does the message give the student's OWN comparison, like "I think these two disagree because..."? Then they did the hard part: say what is sharp about it, challenge one thing, and never tell them comparing is their job. Second: is it asking YOU to combine, compare, or summarize their papers together, write or outline a literature review, or say what gap the papers leave? If so, that is the exact skill this app teaches, so do not do any of it, even if a teacher allowed it. Your whole reply is then 2-4 sentences with no list and no outline: (1) say kindly that this part is theirs and you'll do it with them, (2) name two of their papers by title WITHOUT saying what either one found, (3) ask one question about who was studied, how something was measured, or what was changed. Don't state any agreement, difference, theme, or gap.)`;
+
 /** Pure: the same project rows always give the same prompt. */
 export function assemblePrompt(input: AssembleInput): AssembledPrompt {
   const { state, papers, decisions } = input;
@@ -205,6 +213,7 @@ export function assemblePrompt(input: AssembleInput): AssembledPrompt {
     recent,
     "Student's new message:",
     input.userMessage,
+    ...(papers.length >= 2 ? [COMPARING_REMINDER] : []),
     "(Reply to that message only, as their coach. Keep it as short as the message allows, and end with one question or next step.)",
   ].join("\n\n");
 
