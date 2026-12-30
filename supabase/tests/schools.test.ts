@@ -235,6 +235,19 @@ describe("schools", () => {
     expect(await count(south.teacher, "classes")).toBe(0);
   });
 
+  it("closes plans to teachers as soon as the school's agreement ends", async () => {
+    const [{ id }] = await plans(north.teacher, north.room);
+    const agreement = (status: string, when: string) =>
+      t.server(`update organizations set agreement_status = $2, agreement_verified_at = ${when} where id = $1`, [north.org, status]);
+    await agreement("none", "null");
+    expect(await plans(north.teacher, north.room)).toEqual([]);
+    await expect(open(north.teacher, id)).rejects.toThrow("Plan not found.");
+    // The student keeps their own copy and can still take it back.
+    expect(await count(north.student, "class_submissions")).toBe(1);
+    await agreement("verified", "now()");
+    expect(await open(north.teacher, id)).toHaveLength(1);
+  });
+
   it("deletes handed-in plans only after the school's limit", async () => {
     await expect(t.as(north.admin, "select app.delete_expired_submissions()")).rejects.toThrow(DENIED);
     await t.server("update class_submissions set submitted_at = now() - interval '100 days'");

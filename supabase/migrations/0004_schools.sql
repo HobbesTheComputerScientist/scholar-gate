@@ -191,9 +191,18 @@ returns boolean language sql stable security definer set search_path = '' as $$
     where c.id = class and c.archived_at is null and o.agreement_status = 'verified')
 $$;
 
+-- Teachers can read student work only while the school's agreement stands.
+create or replace function app.reads_work(class uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select app.teaches(class) and exists (
+    select 1 from public.classes c
+    join public.organizations o on o.id = c.organization_id
+    where c.id = class and o.agreement_status = 'verified')
+$$;
+
 revoke all on all functions in schema app from public;
 grant execute on function app.org_role(uuid), app.in_class(uuid), app.teaches(uuid), app.is_staff(uuid, uuid),
-  app.accepts_work(uuid)
+  app.accepts_work(uuid), app.reads_work(uuid)
   to authenticated, service_role;
 
 -- 4. Triggers -------------------------------------------------------------------
@@ -395,7 +404,7 @@ returns table (id uuid, student_id uuid, title text, submitted_at timestamptz)
 language sql stable security definer set search_path = '' as $$
   select s.id, s.student_id, s.title, s.submitted_at
   from public.class_submissions s
-  where s.class_id = class and app.teaches(class)
+  where s.class_id = class and app.reads_work(class)
   order by s.submitted_at desc
 $$;
 
@@ -408,7 +417,7 @@ declare found_row public.class_submissions;
 begin
   select * into found_row from public.class_submissions s where s.id = submission;
   -- The same answer for "not yours" and "doesn't exist", so ids can't be probed.
-  if found_row.id is null or not app.teaches(found_row.class_id) then
+  if found_row.id is null or not app.reads_work(found_row.class_id) then
     raise exception 'Plan not found.';
   end if;
   insert into public.audit_log

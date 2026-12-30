@@ -23,7 +23,8 @@ changes nothing for students today.
   class isn't archived. The database sets the hand-in time, not the student.
 - Teachers read plans through `class_plans` (a list) and `open_plan` (one plan).
   Each opened plan is written to the audit log, and there is no other way in.
-- A teacher loses access when they leave the class or stop being staff.
+- A teacher loses access when they leave the class, stop being staff, or the
+  school's agreement ends. The student keeps their copy.
 - Admins can't change their own role, so a school always keeps one.
 
 ## Consent: two different things
