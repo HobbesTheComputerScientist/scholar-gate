@@ -26,6 +26,7 @@ import { localCoach } from "@/lib/ai/local-coach";
 import { findReadings } from "@/lib/ai/readings";
 import { linksForLesson } from "@/lib/learning-links";
 import { coachTools } from "@/lib/ai/tools";
+import { keepOwnWords } from "@/lib/own-words";
 import {
   recommendReadingsPayloadSchema,
   updateProfilePayloadSchema,
@@ -61,6 +62,34 @@ function normalizeToolPayload(args: unknown): unknown {
   return payload;
 }
 
+/** What tool calls need to know about the student. */
+type Student = {
+  level: ExperienceLevel;
+  /** Everything they have written, to check suggestions against. */
+  mine: string[];
+  savedIdeas: string[];
+};
+
+function studentOf({ state, decisions, recentMessages, userMessage }: AssembleInput): Student {
+  const discussions = [...state.discussions, ...(state.synthesis ? [state.synthesis] : [])];
+  return {
+    level: state.experienceLevel,
+    savedIdeas: state.candidateQuestions.map((idea) => idea.text),
+    mine: [
+      userMessage,
+      ...recentMessages.filter((row) => row.role === "user").map((row) => row.content),
+      state.interest,
+      state.background,
+      ...state.candidateQuestions.map((idea) => idea.text),
+      state.chosenQuestion ?? "",
+      state.noveltyClaim ?? "",
+      ...state.studentTakeaways,
+      ...discussions.flatMap((row) => row.turns.map((turn) => turn.answer)),
+      ...decisions.map((row) => row.rationale ?? ""),
+    ],
+  };
+}
+
 type ToolOutcome = { events: CoachEvent[]; response: Record<string, unknown> };
 
 /**
@@ -70,7 +99,7 @@ type ToolOutcome = { events: CoachEvent[]; response: Record<string, unknown> };
 async function handleToolCall(
   name: string,
   args: unknown,
-  level: ExperienceLevel,
+  { level, mine, savedIdeas }: Student,
 ): Promise<ToolOutcome> {
   try {
     if (name === "update_profile") {
@@ -104,16 +133,25 @@ async function handleToolCall(
       };
     }
     const validated = validateToolOutput(name, normalizeToolPayload(args));
+    const { payload, dropped } = keepOwnWords(
+      validated.payload as Record<string, unknown>,
+      mine,
+      savedIdeas,
+    );
+    const notTheirs =
+      "The student never said this, so it was not offered. Don't say you added a save button for it, and don't write it for them: ask a question that helps them say it.";
+    const empty = !Object.values(payload).some((value) => value !== null && value !== undefined);
+    if (empty) {
+      return {
+        events: [],
+        response: dropped > 0 ? { status: "rejected", note: notTheirs } : { status: "nothing new to save" },
+      };
+    }
     return {
-      events: [
-        {
-          type: "patch",
-          tool: validated.tool,
-          payload: validated.payload as Record<string, unknown>,
-        },
-      ],
+      events: [{ type: "patch", tool: validated.tool, payload }],
       response: {
         status: "proposed",
+        ...(dropped > 0 ? { leftOut: notTheirs } : {}),
         note: "Shown to the student as a suggestion; it is saved only if they accept it.",
       },
     };
@@ -137,7 +175,7 @@ async function* localFallback(input: AssembleInput): AsyncGenerator<CoachEvent> 
     const outcome = await handleToolCall(
       patch.tool,
       patch.payload,
-      input.state.experienceLevel,
+      studentOf(input),
     );
     yield* outcome.events;
   }
@@ -165,7 +203,7 @@ function parseArgs(raw: string): unknown {
 /** Groq tool loop (OpenAI-style messages). Fast primary provider. */
 async function* runGroqCoach(
   assembled: { system: string; user: string },
-  level: ExperienceLevel,
+  student: Student,
 ): AsyncGenerator<CoachEvent> {
   const tools = toGroqTools(coachTools);
   const messages: GroqMessage[] = [
@@ -220,7 +258,7 @@ async function* runGroqCoach(
       const outcome =
         args === null
           ? { events: [], response: { error: "Arguments were not valid JSON." } }
-          : await handleToolCall(call.name, args, level);
+          : await handleToolCall(call.name, args, student);
       yield* outcome.events;
       messages.push({
         role: "tool",
@@ -240,7 +278,7 @@ export async function* runCoach(
   if (getGroqApiKey()) {
     let wroteText = false;
     try {
-      for await (const event of runGroqCoach(assembled, input.state.experienceLevel)) {
+      for await (const event of runGroqCoach(assembled, studentOf(input))) {
         if (event.type === "text") wroteText = true;
         yield event;
       }
@@ -342,7 +380,7 @@ export async function* runCoach(
       const outcome = await handleToolCall(
         call.name!,
         call.args,
-        input.state.experienceLevel,
+        studentOf(input),
       );
       yield* outcome.events;
       responses.push({

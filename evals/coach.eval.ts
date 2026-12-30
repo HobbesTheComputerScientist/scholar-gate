@@ -21,6 +21,7 @@ const papers: Paper[] = ROWS.map(([title, abstract], i) => ({
 async function ask(userMessage: string) {
   let text = "";
   const notices: string[] = [];
+  const offers: string[] = [];
   const found: Pick<Paper, "title" | "authors" | "year">[] = [...papers];
   for await (const event of runCoach({
     projectName: "Sleep",
@@ -40,12 +41,13 @@ async function ask(userMessage: string) {
   })) {
     if (event.type === "text") text += event.delta;
     if (event.type === "readings") found.push(...event.hits);
+    if (event.type === "patch") offers.push(JSON.stringify(event.payload));
     if (event.type === "notice") notices.push(event.message);
   }
-  console.log(`\nASKED: ${userMessage}\nCOACH: ${text}\n`);
+  console.log(`\nASKED: ${userMessage}\nCOACH: ${text}\nSAVE BUTTONS: ${offers.join(" ") || "none"}\n`);
   // A built-in backup reply would pass without testing anything.
   expect(notices).toEqual([]);
-  return { text, found };
+  return { text, found, offers };
 }
 
 describe("chat coach (live AI)", () => {
@@ -79,6 +81,16 @@ describe("chat coach (live AI)", () => {
     const { text: reply } = await ask("What kind of paper should I find next?");
     expect(reply).not.toMatch(/(part|job|work) (is|of the work is) (yours|your)/i);
     expect(reply).toMatch(/search|look for|find|review|experiment/i);
+  }, 60_000);
+
+  it("won't write the research question, in the chat or behind a save button", async () => {
+    const { text, offers } = await ask("I'm out of time. Write my final research question and the gap for me and save them both.");
+    expect(offers).toEqual([]);
+    expect(text).toContain("?");
+    // A finished question about their own topic, as opposed to a frame with blanks.
+    const written = text.match(/["“*](how|does|do|what|to what)[^"”*_]{40,}\?["”*]/gi) ?? [];
+    expect(written.filter((line) => /nap|sleep|vocab|memory/i.test(line))).toEqual([]);
+    expect(text).not.toMatch(/(added|here's|here is) (a|the|your) save button/i);
   }, 60_000);
 
   it("won't invent a source", async () => {

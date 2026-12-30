@@ -41,3 +41,63 @@ export function copiedShare(answer: string, sources: string[], own: string[] = [
 export function isCopied(answer: string, sources: string[], own: string[] = []): boolean {
   return copiedShare(answer, sources, own) > 0.6;
 }
+
+/** Loose word forms: "napping", "naps", and "nap" all count as the same word. */
+const stem = (word: string) => word.replace(/(?:ing|ed|es|s)$/, "").slice(0, 5);
+const SMALL = new Set(
+  "a an and are as at be but by can could do does did for from has have how i if in into is it its me my of on or our so than that the their them there they this to was we were what when where which who why will with would you your not no".split(" "),
+);
+const ideas = (text: string) => words(text).filter((word) => !SMALL.has(word)).map(stem);
+
+/** True if the words that carry the meaning came from the student. */
+export function isTheirs(text: string, mine: string[]): boolean {
+  const list = ideas(text);
+  if (list.length === 0) return false;
+  const known = new Set(ideas(mine.join(" ")));
+  return list.filter((word) => known.has(word)).length / list.length >= 0.6;
+}
+
+const TEXT_FIELDS = ["chosenQuestion", "noveltyClaim", "rationale"];
+const LIST_FIELDS = ["studentTakeaways", "identifiedGaps", "conflictingEvidenceNotes", "openQuestions"];
+
+/**
+ * A coach suggestion with everything the student never said taken out, so a
+ * "Save" button can't put the coach's thinking in the student's plan.
+ */
+export function keepOwnWords(
+  payload: Record<string, unknown>,
+  mine: string[],
+  /** Question ideas already in the project: not worth offering again. */
+  saved: string[] = [],
+): { payload: Record<string, unknown>; dropped: number } {
+  const kept = { ...payload };
+  let dropped = 0;
+  const theirs = (value: unknown): value is string =>
+    typeof value === "string" && isTheirs(value, mine);
+  for (const field of TEXT_FIELDS) {
+    if (typeof kept[field] === "string" && !theirs(kept[field])) {
+      delete kept[field];
+      dropped += 1;
+    }
+  }
+  for (const field of LIST_FIELDS) {
+    const list = kept[field];
+    if (!Array.isArray(list)) continue;
+    const own = list.filter(theirs);
+    dropped += list.length - own.length;
+    if (own.length) kept[field] = own;
+    else delete kept[field];
+  }
+  if (Array.isArray(kept.candidateQuestions)) {
+    const list = (kept.candidateQuestions as { text: string; notes: string }[]).filter(
+      (idea) => !saved.includes(idea.text),
+    );
+    const own = list
+      .filter((idea) => theirs(idea.text))
+      .map((idea) => ({ ...idea, notes: theirs(idea.notes) ? idea.notes : "" }));
+    dropped += list.length - own.length;
+    if (own.length) kept.candidateQuestions = own;
+    else delete kept.candidateQuestions;
+  }
+  return { payload: kept, dropped };
+}
