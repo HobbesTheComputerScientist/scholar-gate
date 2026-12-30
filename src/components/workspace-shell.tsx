@@ -158,6 +158,16 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
     })();
   }, [load]);
 
+  // Names the browser tab, and the file when a plan is saved as a PDF.
+  const name = data?.project.name;
+  useEffect(() => {
+    if (!name) return;
+    document.title = `${name} | Research Coach`;
+    return () => {
+      document.title = "Research Coach";
+    };
+  }, [name]);
+
   // The Back button or gesture returns to the last step instead of leaving.
   useEffect(() => {
     const onBack = () => {

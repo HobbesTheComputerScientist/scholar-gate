@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Download, Printer } from "lucide-react";
+import { Copy, Download, Printer, Share2 } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -11,17 +11,26 @@ import { useWorkspace } from "@/src/components/workspace-context";
 
 export function PlanStep() {
   const { project, papers, decisions, steps, goTo, ask, coachBusy } = useWorkspace();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const step = steps.find((row) => row.id === "plan")!;
   const plan = buildPlan(project, papers, decisions);
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(plan);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setCopied("yes");
+      setTimeout(() => setCopied(null), 2000);
     } catch {
-      setCopied(false);
+      setCopied("failed");
+    }
+  }
+
+  /** The phone's own share sheet: messages, email, Drive, or AirDrop. */
+  async function share() {
+    try {
+      await navigator.share({ title: project.name, text: plan });
+    } catch {
+      // They closed the share sheet.
     }
   }
 
@@ -49,8 +58,13 @@ export function PlanStep() {
           <Button onClick={() => window.print()}>
             <Printer aria-hidden /> Print or save as PDF
           </Button>
+          {typeof navigator !== "undefined" && "share" in navigator ? (
+            <Button variant="outline" onClick={() => void share()}>
+              <Share2 aria-hidden /> Share
+            </Button>
+          ) : null}
           <Button variant="outline" onClick={() => void copy()}>
-            <Copy aria-hidden /> {copied ? "Copied" : "Copy text"}
+            <Copy aria-hidden /> {copied === "yes" ? "Copied" : copied === "failed" ? "Couldn't copy. Try Download" : "Copy text"}
           </Button>
           <Button variant="outline" onClick={download}>
             <Download aria-hidden /> Download

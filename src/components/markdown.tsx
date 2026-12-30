@@ -16,7 +16,7 @@ function SavePaperButton({ openAlexId }: { openAlexId: string }) {
     <button
       type="button"
       disabled={saved || state === "saving"}
-      className="ml-1 rounded-full border border-sky-400/50 px-2.5 py-0.5 text-xs font-medium text-sky-200 hover:bg-sky-400/10 disabled:border-slate-700 disabled:text-slate-400"
+      className="ml-1 rounded-full border border-sky-400/50 px-2.5 py-0.5 text-xs font-medium pointer-coarse:px-4 pointer-coarse:py-3 text-sky-200 hover:bg-sky-400/10 disabled:border-slate-700 disabled:text-slate-400"
       onClick={async () => {
         setState("saving");
         try {
@@ -98,7 +98,7 @@ const components: Components = {
 /** Renders coach replies. Raw HTML is not rendered (react-markdown default). */
 export function Markdown({ children }: { children: string }) {
   return (
-    <div className="text-sm">
+    <div className="break-words text-sm">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {children}
       </ReactMarkdown>
