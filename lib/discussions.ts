@@ -73,6 +73,28 @@ export const LENSES: Record<DiscussionKind, Lens[]> = {
   ],
 };
 
+/**
+ * What to question about each paper in turn, so five papers practise five
+ * different kinds of doubt instead of "the sample was small" five times.
+ */
+export const CRITIQUE_ANGLES = [
+  { id: "sample", ask: "who was studied and how many, and who was left out" },
+  { id: "measure", ask: "how the main thing was measured, and what that measurement could miss or get wrong" },
+  { id: "confound", ask: "what else could have caused this result besides the explanation given" },
+  { id: "cause", ask: "whether the study shows that one thing causes the other or only that they go together, and how you can tell" },
+  { id: "limits", ask: "how far the result can be stretched: which people, places, or times it might not hold for" },
+] as const;
+
+/** The angle for this paper: moves on with each paper already discussed. */
+export function critiqueAngle(
+  state: ProjectState,
+  papers: Paper[],
+  targetId: string,
+): (typeof CRITIQUE_ANGLES)[number] {
+  const before = discussedPapers(state, papers).filter((p) => p.externalId !== targetId).length;
+  return CRITIQUE_ANGLES[before % CRITIQUE_ANGLES.length];
+}
+
 /** There is one synthesis per project, so its target never changes. */
 export const SYNTHESIS_TARGET = "papers";
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { discussPrompt } from "@/lib/ai/discuss";
 import { emptyProjectState, type Discussion, type Paper } from "@/lib/db/types";
-import { LENSES, SYNTHESIS_TARGET, findDiscussion } from "@/lib/discussions";
+import { LENSES, SYNTHESIS_TARGET, critiqueAngle, findDiscussion } from "@/lib/discussions";
 
 const paper = (n: number, abstract: string | null = `Abstract ${n}. `.repeat(400)): Paper => ({
   id: `p${n}`, userId: "u", projectId: "x", source: "openalex", externalId: `W${n}`,
@@ -55,5 +55,23 @@ describe("synthesis prompt", () => {
     const one = findDiscussion(state, "paper", "W6");
     expect(discussPrompt(state, one, papers, "a").system).not.toContain("comparing papers");
     expect(LENSES.synthesis.map((lens) => lens.id)).toEqual(["agree", "differ", "gap"]);
+  });
+});
+
+describe("paper critique", () => {
+  it("questions each paper from a different angle", () => {
+    const asked = [0, 1, 2, 3, 4].map((done) => {
+      const soFar = { ...state, discussions: [1, 2, 3, 4, 5].slice(0, done).map(noted) };
+      const target = findDiscussion(soFar, "paper", `W${done + 1}`);
+      const trust = { ...target, next: { lens: "trust", question: "How convincing is it?" } };
+      const opening = discussPrompt(soFar, target, papers, "a").system;
+      const judging = discussPrompt(soFar, trust, papers, "a").system;
+      const angle = critiqueAngle(soFar, papers, `W${done + 1}`);
+      // The question asked and the way it is judged use the same angle.
+      expect(opening).toContain(angle.ask);
+      expect(judging).toContain(angle.ask);
+      return angle.id;
+    });
+    expect(new Set(asked).size).toBe(5);
   });
 });
