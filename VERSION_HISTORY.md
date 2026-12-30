@@ -37,7 +37,8 @@ Nothing here is a public release, and nothing has been pushed.
 | v0.3.0-loop | 2026-12-30, cycle 8, **milestone** | `d0718ef` | 87.7 / 60 | A school's plans close to its teachers the moment its agreement ends; students keep their copy. Other-school, role, and log rules unchanged. Pillars: 90/90/88/89/88/82/90/83 | Tests: `supabase/tests/schools.test.ts` on a real Postgres. Not run on any live database, and there are no teacher screens |
 | v0.3.1-loop | 2026-12-30, cycle 9 | `2f170c5` | 87.9 / 60 | Withdrawn studies and retraction notices are left out of search and can't be saved by id. Pillars: 90/90/88/90/88/82/90/83 | Checked against live OpenAlex and in `openalex.test.ts`. Limit: unmarked duplicate copies of a withdrawn paper still appear, and a paper withdrawn after it was saved isn't rechecked |
 | v0.3.2-loop | 2026-12-30, cycle 10 | `b09c88f` | 88.5 / 60 | One table of what is kept, where, and for how long, with the decisions to make before under-18 testers or a school. Old audit entries can now be cleared, but never under a year. Pillars: 90/90/88/90/88/87/90/83 | `docs/POLICY_CHECKLIST.md` (not legal advice); tested in `schools.test.ts`. No lawyer has read it |
-| v0.4.0-loop | 2026-12-30, cycle 11, **milestone** | (next commit) | 89.0 / 60 | The finished plan shows up to three places where a coach question changed the student's answer: first try next to second. A chatbot essay can't show that, and a teacher can ask about it. Pillars: 90/91/88/90/88/87/90/87 | Tests: `lib/plan.test.ts`. Never shows empty answers or the coach's words |
+| v0.4.0-loop | 2026-12-30, cycle 11, **milestone** | `37fcbb8` | 89.0 / 60 | The finished plan shows up to three places where a coach question changed the student's answer: first try next to second. A chatbot essay can't show that, and a teacher can ask about it. Pillars: 90/91/88/90/88/87/90/87 | Tests: `lib/plan.test.ts`. Never shows empty answers or the coach's words |
+| v0.4.1-loop | 2026-12-30, cycle 12 | (next commit) | 89.3 / 60 | The home page says plainly how this differs from a chatbot, and tells teachers what the plan does and doesn't prove. Pillars: 90/91/88/90/88/87/90/90 | Checked at phone and desktop size, no accessibility findings. No teacher has read it. **Loop stopped here:** cycles were gaining under 1 point each |
 
 ## Baseline findings (v0.1.0-loop)
 
@@ -54,6 +55,23 @@ Nothing here is a public release, and nothing has been pushed.
 6. **Medium, LEG:** the audit log had no deletion date; no policy checklist.
 7. **Low, ACC:** the phone's Coach tab has no main landmark, the privacy page's
    logo sits outside one, and changing steps doesn't move keyboard focus.
+
+## What happened to the baseline findings
+
+1, 2, 3, 5, and 7 are fixed. 4 is fixed as far as code can: nobody has shown yet
+that students or teachers find it convincing. 6 is fixed in code and written
+down, but not reviewed by a lawyer.
+
+## Why it stopped below 97
+
+- PAR 88: never run on a real phone (install, keyboard, print, share).
+- B2B 88: the school rules have never run on a live database, and there are no
+  teacher screens or invitations.
+- LEG 87: no lawyer's review, no privacy contact, and until `0004` is live
+  "Delete everything" leaves the sign-in behind.
+- The rest sit at 90 or 91 because no student or teacher has tried them.
+
+More code can't honestly raise these much. The evidence below can.
 
 ## Field evidence
 

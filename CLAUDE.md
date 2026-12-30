@@ -27,7 +27,8 @@ shadcn/ui, Supabase (auth + Postgres + RLS), Groq (primary) and Google Gemini
 - `lib/prompt/assemble.ts` stays a pure function with tests.
 - Papers step needs 5 saved, 5 discussed (`PAPERS_NEEDED`), and the papers
   compared with each other (`state.synthesis`) before a question
-  can be chosen; the server enforces it (`canChooseQuestion`).
+  can be chosen; the server enforces it (`canChooseQuestion`). Only the question
+  route sets `chosenQuestion` / `noveltyClaim`; coach suggestions become ideas.
 - All tables use RLS scoped to `auth.uid()`. School tables (`0004_schools.sql`,
   not used by the app yet) add roles; see `docs/SCHOOLS.md`. Any new table needs
   a test in `supabase/tests/`.
@@ -41,6 +42,8 @@ shadcn/ui, Supabase (auth + Postgres + RLS), Groq (primary) and Google Gemini
   `clearDrafts` knows.
 - After changing a coach prompt, run `npm run eval` and read the replies.
 - Validate API input and tool output with zod.
+- Withdrawn studies are never listed or saved (`isWithdrawn`).
+- Never claim legal compliance; see `docs/POLICY_CHECKLIST.md`.
 - Change project state only through `repo.mutateProjectState(edit)`; `edit`
   may run again on a conflict, so keep it pure.
 
@@ -64,6 +67,7 @@ src/app/api/
   projects/[id]/orient-check     the quiz: list / start / submit
   projects/[id]/question-review  feedback on a question (not saved)
   projects/[id]/question         save question + gap + reason
+src/app/example/page.tsx         worked example (made-up studies, no AI)
 src/app/privacy/page.tsx         plain-words privacy and AI page
 src/components/
   workspace-shell.tsx            layout, data loading, step nav, chat state
@@ -82,6 +86,7 @@ lib/api/limit.ts  once.ts        AI requests per person / share a running reques
 lib/own-words.ts                 spots pasted, repeated, or coach-written text
 lib/orient/stated-question.ts    spots "I wonder if…" ideas in chat
 lib/prompt/assemble.ts           the coach's master prompt
+lib/prompt/comparing.ts          when to say "comparing is yours"
 lib/ai/run-coach.ts  tools.ts    tool loop and tool declarations
 lib/ai/study-aids.ts             lesson, angles, paper explainer, question review
 lib/ai/json.ts groq.ts gemini.ts providers

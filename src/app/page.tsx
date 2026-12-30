@@ -60,6 +60,22 @@ const HOW_IT_WORKS = [
   },
 ];
 
+/** Only things the app really does; see docs/PRODUCT.md. */
+const VERSUS_CHATBOT = [
+  {
+    them: "Will write a question for you to copy, if you ask.",
+    us: "Asks until you find your own, and shows how your thinking changed.",
+  },
+  {
+    them: "Can make up studies that sound real.",
+    us: "Uses real papers from a public database, with links you can open and check.",
+  },
+  {
+    them: "Lets you skip straight to an answer.",
+    us: "Unlocks your question after you've questioned five papers and compared them.",
+  },
+];
+
 export default function HomePage() {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
@@ -325,6 +341,31 @@ export default function HomePage() {
           <Button asChild variant="outline">
             <Link href="/example">See a 2-minute example</Link>
           </Button>
+        </section>
+
+        <section aria-labelledby="why-heading" className="space-y-5 border-t border-slate-800 pt-10">
+          <h2 id="why-heading" className="text-xl font-semibold">
+            Why not just ask a chatbot?
+          </h2>
+          <ul className="divide-y divide-slate-800 rounded-xl border border-slate-800">
+            {VERSUS_CHATBOT.map((row) => (
+              <li key={row.us} className="grid gap-x-6 gap-y-2 p-4 sm:grid-cols-2">
+                <p className="text-pretty text-sm leading-relaxed text-slate-400">
+                  <span className="block font-medium">A chatbot</span>
+                  {row.them}
+                </p>
+                <p className="text-pretty text-sm leading-relaxed">
+                  <span className="block font-medium text-sky-300">Research Coach</span>
+                  {row.us}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <p className="max-w-prose text-pretty text-sm leading-relaxed text-slate-400">
+            Teachers: the finished plan lists every paper, what the student doubted about it, and a note
+            that AI was used, so you can ask about any line. It isn&apos;t proof that no other AI
+            helped. There are no class accounts yet.
+          </p>
         </section>
       </main>
 

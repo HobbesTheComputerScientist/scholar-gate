@@ -23,12 +23,13 @@ and no research experience. They need a tutor and a coach, not a ghostwriter.
 | Learn the basics | a real answer to every idea's task (optional for unlocking) |
 | Question ideas | two questions, one thought through with the coach |
 | Quiz | 70% |
-| Find papers | five saved papers, five discussed |
+| Find papers | five saved papers, five discussed, then compared |
 | Your question | question, gap, and reason saved |
 | Your plan | all of the above |
 
 Part 2 opens by itself once Part 1's required steps are done, in any order.
-Choosing a question stays locked until the papers step is done.
+Choosing a question stays locked until the papers step is done. A question the
+coach offers to save becomes an idea, never the choice.
 
 ## The lesson
 

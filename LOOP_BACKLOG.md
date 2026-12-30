@@ -28,6 +28,10 @@ Ideas found during the improvement loop that were left out on purpose.
   ignore the setting that shrinks the page above the keyboard.
 - A read-only link to a finished plan (needs a decision about who can open it).
 
+## Sources
+- A paper withdrawn after it was saved is never rechecked, and OpenAlex doesn't
+  mark every duplicate copy of a withdrawn paper.
+
 ## Learning
 - Pasted text is matched word for word, so a lightly reworded paste from another
   AI still gets through.
