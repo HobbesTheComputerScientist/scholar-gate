@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "@/lib/client/api";
+import { ApiError, api } from "@/lib/client/api";
 import { isAnswered, streamChat, type ChatEvent } from "@/lib/client/stream-chat";
 
 const reply = (...events: ChatEvent[]) =>
@@ -17,6 +17,20 @@ describe("chat over a shaky connection", () => {
     expect(seen).toEqual(["Naps can"]);
     reply({ type: "text", delta: "Hi" }, { type: "done" });
     await expect(streamChat("p", "hi", () => {})).resolves.toBeUndefined();
+  });
+
+  it("gives up on a connection that goes silent", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", async () => new Response(new ReadableStream({})));
+    const result = expect(streamChat("p", "hi", () => {})).rejects.toThrow(/quiet/);
+    await vi.advanceTimersByTimeAsync(46_000);
+    await result;
+    vi.useRealTimers();
+  });
+
+  it("explains a host timeout in plain words", async () => {
+    vi.stubGlobal("fetch", async () => new Response("<html>504</html>", { status: 504 }));
+    await expect(api("/api/x")).rejects.toThrow(/took too long/);
   });
 
   it("tells a refusal apart from a lost connection", async () => {
