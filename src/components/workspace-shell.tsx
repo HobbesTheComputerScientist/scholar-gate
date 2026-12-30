@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { api, messageOf } from "@/lib/client/api";
+import { ApiError, api, messageOf } from "@/lib/client/api";
 import { createSaveQueue, withEdit } from "@/lib/client/save-queue";
-import { streamChat } from "@/lib/client/stream-chat";
+import { isAnswered, streamChat } from "@/lib/client/stream-chat";
 import type {
   ChatMessage,
   Decision,
@@ -238,6 +238,22 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
     await reload();
   }
 
+  async function findAnswer(message: string): Promise<boolean> {
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      try {
+        const next = await api<Payload>(`/api/projects/${projectId}`);
+        if (isAnswered(next.messages, message, messages)) {
+          setData({ ...next, project: withEdit(next.project, queue.unsaved()) });
+          return true;
+        }
+      } catch {
+        // Still offline: keep trying for a moment.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+    }
+    return false;
+  }
+
   async function send(message: string) {
     if (sending) return;
     const now = new Date().toISOString();
@@ -298,7 +314,13 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
       // The server has the final reply, suggestions, and any profile changes.
       if (gotText) await reload();
     } catch (sendError) {
-      if (!gotText) {
+      // Phones cut the connection when the screen locks. The coach keeps
+      // writing, so look for the finished answer before giving up.
+      if (!(sendError instanceof ApiError) && (await findAnswer(message))) return;
+      if (gotText) {
+        setNotices(["The connection dropped, so this answer may be cut short."]);
+        setFailed(message);
+      } else {
         addToReply(`Sorry, that didn't go through. ${messageOf(sendError)}`);
         setFailed(message);
       }
