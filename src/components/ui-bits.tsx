@@ -133,7 +133,7 @@ export function Chip({
       disabled={disabled}
       aria-pressed={selected}
       className={cn(
-        "min-h-9 rounded-full border px-3 py-1.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+        "min-h-9 pointer-coarse:min-h-11 rounded-full border px-3 py-1.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
         selected
           ? "border-sky-400 bg-sky-400/15 text-sky-100"
           : "border-slate-700 text-slate-200 hover:border-sky-400/60 hover:bg-sky-400/10",

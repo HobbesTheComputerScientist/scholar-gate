@@ -198,7 +198,7 @@ export function QuizStep() {
             {noLesson
               ? "Tip: do the lesson first. The quiz is based on it. "
               : `Tip: you have ${unread} ${unread === 1 ? "idea" : "ideas"} left in the lesson. `}
-            <button type="button" className="underline underline-offset-4" onClick={() => goTo("learn")}>
+            <button type="button" className="underline underline-offset-4 pointer-coarse:py-3" onClick={() => goTo("learn")}>
               Go to the lesson
             </button>
           </p>
@@ -234,7 +234,7 @@ export function QuizStep() {
                 aria-label={`Question ${i + 1}${isBlankAnswer(answers[q.id] ?? "") ? "" : " (answered)"}`}
                 aria-current={i === index ? "step" : undefined}
                 onClick={() => setIndex(i)}
-                className="block w-full py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="block w-full py-2 pointer-coarse:py-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span
                   className={cn(

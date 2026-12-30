@@ -128,7 +128,7 @@ export function LearnStep() {
               aria-label={`Idea ${i + 1}: ${row.title}${row.understood ? " (done)" : ""}`}
               aria-current={i === index ? "step" : undefined}
               onClick={() => show(i)}
-              className="group block w-full py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group block w-full py-2 pointer-coarse:py-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span
                 className={cn(
@@ -172,7 +172,7 @@ export function LearnStep() {
       </div>
 
       <details className="border-t border-slate-800 pt-5 text-sm text-slate-300">
-        <summary className="cursor-pointer hover:text-slate-100">
+        <summary className="cursor-pointer hover:text-slate-100 pointer-coarse:py-3">
           Level: {LEVELS[experienceLevel].name}. Too easy or too hard?
         </summary>
         <div className="mt-4 space-y-3">
@@ -461,7 +461,7 @@ function WrittenTask({ concept, guess }: { concept: KeyConcept; guess: string })
       {showForm ? null : (
         <button
           type="button"
-          className="text-sm text-sky-300 underline underline-offset-4 hover:text-sky-200"
+          className="text-sm text-sky-300 underline pointer-coarse:py-3 underline-offset-4 hover:text-sky-200"
           onClick={() => {
             setAnswer(concept.response);
             setEditing(true);

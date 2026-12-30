@@ -162,7 +162,7 @@ export function TopicStep() {
                 <button
                   type="button"
                   aria-label={`Remove ${item}`}
-                  className="rounded-full p-1.5 hover:bg-sky-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="rounded-full p-1.5 hover:bg-sky-400/20 pointer-coarse:-my-2 pointer-coarse:p-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() =>
                     save({ constraints: state.constraints.filter((row) => row !== item) })
                   }

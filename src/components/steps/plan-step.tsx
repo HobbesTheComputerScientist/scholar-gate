@@ -63,7 +63,7 @@ export function PlanStep() {
               Still to do: {item.charAt(0).toLowerCase() + item.slice(1)}{" "}
               <button
                 type="button"
-                className="text-sky-300 underline underline-offset-4"
+                className="text-sky-300 underline pointer-coarse:py-3 underline-offset-4"
                 onClick={() => goTo(/papers/.test(item) ? "papers" : "question")}
               >
                 Go there

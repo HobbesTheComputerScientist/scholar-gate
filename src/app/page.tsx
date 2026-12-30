@@ -203,7 +203,7 @@ export default function HomePage() {
               {user?.guest ? (
                 <button
                   type="button"
-                  className="text-sm text-sky-300 underline underline-offset-4 hover:text-sky-200"
+                  className="text-left text-sm text-sky-300 underline underline-offset-4 hover:text-sky-200 pointer-coarse:py-3"
                   onClick={() => setAuth({ open: true, mode: "signUp", thenStart: false })}
                 >
                   Create a free account to keep these for good
@@ -323,9 +323,9 @@ export default function HomePage() {
         </section>
       </main>
 
-      <footer className="mx-auto flex max-w-5xl flex-wrap gap-x-6 gap-y-2 border-t border-slate-800 px-4 py-6 text-sm text-slate-400 sm:px-6">
+      <footer className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 border-t border-slate-800 px-4 py-6 text-sm text-slate-400 sm:px-6">
         <span>Beta. The AI can make mistakes, so check what matters.</span>
-        <Link href="/privacy" className="underline underline-offset-4 hover:text-slate-200">
+        <Link href="/privacy" className="underline underline-offset-4 hover:text-slate-200 pointer-coarse:py-3">
           Privacy and AI
         </Link>
         {me?.feedbackUrl ? (

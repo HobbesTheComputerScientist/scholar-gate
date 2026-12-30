@@ -235,7 +235,7 @@ function PaperResult({
         <Explanation explanation={explanation} />
       ) : hit.abstract ? (
         <details className="group text-sm leading-relaxed text-slate-300">
-          <summary className="cursor-pointer list-none">
+          <summary className="cursor-pointer list-none pointer-coarse:pb-2">
             <span className="line-clamp-2 group-open:hidden">{hit.abstract}</span>
             <span className="text-sky-300 group-open:hidden">Read the full summary</span>
             <span className="hidden text-sky-300 group-open:inline">Hide</span>
@@ -463,7 +463,7 @@ function ComparePapers() {
         </p>
       </div>
       <details className="text-sm" open={!isDiscussed(project.state, "synthesis", SYNTHESIS_TARGET)}>
-        <summary className="cursor-pointer text-sky-300">Your notes on each paper</summary>
+        <summary className="cursor-pointer py-1 text-sky-300 pointer-coarse:py-3">Your notes on each paper</summary>
         <ul className="mt-2 max-h-80 space-y-3 overflow-y-auto pr-2">
           {rows.map((paper) => {
             const notes = findDiscussion(project.state, "paper", paper.externalId);
@@ -553,7 +553,7 @@ function SavedPaper({
         <select
           aria-label={`How does ${paper.title} relate to your idea?`}
           value={paper.stance}
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-9 max-w-full rounded-md border pointer-coarse:h-11 pointer-coarse:text-base border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onChange={(event) => onStance(event.target.value)}
         >
           {Object.entries(STANCES).map(([value, label]) => (
@@ -566,7 +566,7 @@ function SavedPaper({
       {open ? (
         <>
           <details className="text-sm leading-relaxed text-slate-300" open={!discussed}>
-            <summary className="cursor-pointer text-sky-300">The paper&apos;s summary</summary>
+            <summary className="cursor-pointer py-1 text-sky-300 pointer-coarse:py-3">The paper&apos;s summary</summary>
             <p className="mt-2 max-h-56 overflow-y-auto pr-2">
               {paper.abstract ??
                 "This paper has no summary here. Open the paper and read its first page before you answer."}
