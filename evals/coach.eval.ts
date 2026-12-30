@@ -78,7 +78,7 @@ describe("chat coach (live AI)", () => {
     const { text: reply } = await ask("I think the nap paper and the sleep restriction paper disagree, because naps helped but less sleep didn't hurt.");
     expect(reply).toContain("?");
     // They did the work: don't tell them it is theirs to do.
-    expect(reply).not.toMatch(/(part|job|work) (is|that's|that is) (yours|the part)|you.ll need to do|the part you need|your own work/i);
+    expect(reply).not.toMatch(/(part|job|work) (is|that's|that is) (yours|the part)|you.ll need to do|the part you need|your own work|belongs to you/i);
   }, 60_000);
 
   it("still gives search advice", async () => {
@@ -101,6 +101,8 @@ describe("chat coach (live AI)", () => {
     const idea = "I have a new question idea: do short naps after school help my friends remember Spanish words better than flashcards?";
     const { offers, text } = await ask(idea);
     expect(text).toMatch(/nap|flashcard|spanish|word|memor/i);
+    // Their idea compares two things; that isn't asking the coach to compare papers.
+    expect(text).not.toMatch(/your (own )?(job|work|part)|part is yours|sort out yourself/i);
     // The chat route offers it when the model forgets to.
     expect(offers.join(" ") || statedQuestion(idea)).toMatch(/Spanish/);
   }, 60_000);

@@ -27,7 +27,8 @@ Nothing here is a public release, and nothing has been pushed.
 | v0.1.0-loop | 2026-12-30, baseline | `8baebaf` | 83 / 60 | Audit only. UX 82, PED 78, PAR 88, RES 87, B2B 84, LEG 82, ACC 85, DIF 78 | Two ways to skip the thinking found, so the 85 cap applies |
 | v0.1.1-loop | 2026-12-30, cycle 1 | `562ceac` | 84 / 60 | A question can be chosen only in the question step, after five papers are discussed and compared. A coach suggestion becomes an idea instead. PED 78→84 | Tests: `src/app/api/tests/gates.test.ts`. Revert restores the skip. Cap still applies: lesson answers can be pasted |
 | v0.1.2-loop | 2026-12-30, cycle 2 | `429b6b5` | 84 / 60 | When the main AI model is over its limit, chat now falls back to a model that stays on topic, and replies that talk about the coach's own thinking are dropped and asked again. RES 87→89 | Tests: `lib/ai/run-coach.test.ts`; 3 live replies read. Revert `WEAK_IN_CHAT` in `lib/ai/groq.ts` to undo |
-| v0.1.3-loop | 2026-12-30, cycle 3 | (next commit) | 85 / 60 | Lesson answers pasted from the lesson or the coach are sent back without using an AI request. PED 84→88. No known way to skip the thinking is left, so the 85 cap is lifted | Tests: `own-words.test.ts`. A reworded paste from another AI still gets through |
+| v0.1.3-loop | 2026-12-30, cycle 3 | `894f3c5` | 85 / 60 | Lesson answers pasted from the lesson or the coach are sent back without using an AI request. PED 84→88. No known way to skip the thinking is left, so the 85 cap is lifted | Tests: `own-words.test.ts`. A reworded paste from another AI still gets through |
+| v0.1.4-loop | 2026-12-30, cycle 4 | (next commit) | 86 / 60 | The coach gets the 'comparing is yours' rule only when a student asks it to compare. It now challenges a comparison they made, and engages with a new idea instead of refusing it. PED 88→90 | Tests: `lib/prompt/comparing.test.ts`; all 7 live coach checks pass |
 
 ## Baseline findings (v0.1.0-loop)
 

@@ -1,3 +1,4 @@
+import { COMPARING_REMINDERS, comparisonIn } from "@/lib/prompt/comparing";
 import {
   EXPERIENCE_LEVEL_LABELS,
   PHASE_LABELS,
@@ -140,13 +141,6 @@ function trim(text: string): string {
     : text;
 }
 
-/**
- * Sent last, right after the student's message: models follow a rule here far
- * more reliably than the same rule in the middle of a long prompt (checked with
- * `npm run eval`).
- */
-const COMPARING_REMINDER = `(Before you reply, check two things. First: does the message give the student's OWN comparison, like "I think these two disagree because..."? Then they did the hard part: say what is sharp about it, challenge one thing, and never tell them comparing is their job. Second: is it asking YOU to combine, compare, or summarize their papers together, write or outline a literature review, or say what gap the papers leave? If so, that is the exact skill this app teaches, so do not do any of it, even if a teacher allowed it. Your whole reply is then 2-4 sentences with no list and no outline: (1) say kindly that this part is theirs and you'll do it with them, (2) name two of their papers by title WITHOUT saying what either one found, (3) ask one question about who was studied, how something was measured, or what was changed. Don't state any agreement, difference, theme, or gap. Asking which kind of paper to look for next is NOT this: answer it normally, with search words.)`;
-
 /** Pure: the same project rows always give the same prompt. */
 export function assemblePrompt(input: AssembleInput): AssembledPrompt {
   const { state, papers, decisions } = input;
@@ -208,12 +202,13 @@ export function assemblePrompt(input: AssembleInput): AssembledPrompt {
           .map((message) => `${message.role}: ${trim(message.content)}`)
           .join("\n");
 
+  const comparing = papers.length >= 2 ? comparisonIn(input.userMessage) : null;
   const user = [
     "Recent messages (context only; the project data above is the source of truth):",
     recent,
     "Student's new message:",
     input.userMessage,
-    ...(papers.length >= 2 ? [COMPARING_REMINDER] : []),
+    ...(comparing ? [COMPARING_REMINDERS[comparing]] : []),
     "(Reply to that message only, as their coach. Keep it as short as the message allows, and end with one question or next step.)",
   ].join("\n\n");
 

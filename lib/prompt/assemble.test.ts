@@ -1,3 +1,4 @@
+import { COMPARING_REMINDERS } from "@/lib/prompt/comparing";
 import { describe, expect, it } from "vitest";
 
 import { assemblePrompt } from "@/lib/prompt/assemble";
@@ -129,18 +130,20 @@ describe("assemblePrompt", () => {
     expect(system).toMatch(/Refusing and then giving it as an outline/);
   });
 
-  it("repeats that rule after the student's message once there are papers to compare", () => {
-    const base = {
-      projectName: "x", state: emptyProjectState(), decisions: [],
-      latestSummary: null, recentMessages: [], userMessage: "THEIR MESSAGE",
-    };
+  it("adds the comparing rule after the message only when it applies", () => {
     const paper = (id: string) => ({
       id, userId: "u", projectId: "x", source: "openalex" as const, externalId: id, title: id,
       authors: [], year: 2020, abstract: null, url: null, citationCount: null,
       stance: "neutral" as const, doi: null, publicationYear: 2020, openAccessUrl: null, createdAt: "",
     });
-    expect(assemblePrompt({ ...base, papers: [paper("a")] }).user).not.toContain("what gap the papers leave");
-    const { user } = assemblePrompt({ ...base, papers: [paper("a"), paper("b")] });
-    expect(user.indexOf("what gap the papers leave")).toBeGreaterThan(user.indexOf("THEIR MESSAGE"));
+    const user = (userMessage: string, count = 2) =>
+      assemblePrompt({
+        projectName: "x", state: emptyProjectState(), decisions: [], latestSummary: null,
+        recentMessages: [], userMessage, papers: ["a", "b"].slice(0, count).map(paper),
+      }).user;
+    const asked = "Compare my papers for me";
+    expect(user(asked).indexOf(COMPARING_REMINDERS.asks)).toBeGreaterThan(user(asked).indexOf(asked));
+    expect(user(asked, 1)).not.toContain(COMPARING_REMINDERS.asks);
+    expect(user("What is a sample?")).not.toContain("compare");
   });
 });
