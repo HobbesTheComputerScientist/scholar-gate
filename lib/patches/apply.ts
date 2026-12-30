@@ -6,6 +6,7 @@ import {
   projectStatePatchSchema,
   updateStatePayloadSchema,
 } from "@/lib/db/schema";
+import { asIdeas } from "@/lib/patches/as-ideas";
 import { withUnlockedPhase } from "@/lib/phases/gates";
 import type { DbRepo } from "@/lib/db/repo";
 import type { Project, ProjectState, ProposedPatch } from "@/lib/db/types";
@@ -59,7 +60,7 @@ export function applySuggestion(
   current: ProjectState,
   payload: unknown,
 ): ProjectState {
-  const patch = updateStatePayloadSchema.parse(payload);
+  const patch = updateStatePayloadSchema.parse(asIdeas(updateStatePayloadSchema.parse(payload)));
   const merged = { ...patch };
   for (const field of LIST_FIELDS) {
     const added = patch[field];

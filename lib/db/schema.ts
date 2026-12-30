@@ -270,7 +270,10 @@ export const patchActionSchema = z.object({
 });
 
 /** What the student may change directly: everything the coach may propose. */
-export const projectStatePatchSchema = updateStatePayloadSchema.extend({
+export const projectStatePatchSchema = updateStatePayloadSchema
+  // Chosen only through the question route, which checks the reading is done.
+  .omit({ chosenQuestion: true, noveltyClaim: true })
+  .extend({
   /** Which lesson cards the student has understood, by concept id. */
   understoodConcepts: stringList.max(30).optional(),
 });

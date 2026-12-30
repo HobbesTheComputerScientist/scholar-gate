@@ -47,7 +47,7 @@ export const coachTools: FunctionDeclaration[] = [
   {
     name: "update_state",
     description:
-      "Suggest saving something the student said in their own words: question ideas, chosen question, gap, takeaways, or notes on papers that disagree. It is NOT saved until the student accepts.",
+      "Suggest saving something the student said in their own words: question ideas, gaps, takeaways, or notes on papers that disagree. It is NOT saved until the student accepts. Only the student can choose their final question, in the question step.",
     parametersJsonSchema: {
       type: "object",
       additionalProperties: false,
@@ -64,14 +64,6 @@ export const coachTools: FunctionDeclaration[] = [
             },
             required: ["id", "text", "notes"],
           },
-        },
-        chosenQuestion: {
-          type: "string",
-          description: "Chosen research question, or empty if none.",
-        },
-        noveltyClaim: {
-          type: "string",
-          description: "Novelty/gap claim, or empty if none.",
         },
         openQuestions: { type: "array", items: { type: "string" } },
         studentTakeaways: {

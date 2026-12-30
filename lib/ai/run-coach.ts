@@ -28,6 +28,7 @@ import { findReadings } from "@/lib/ai/readings";
 import { linksForLesson } from "@/lib/learning-links";
 import { coachTools } from "@/lib/ai/tools";
 import { keepOwnWords } from "@/lib/own-words";
+import { asIdeas } from "@/lib/patches/as-ideas";
 import {
   recommendReadingsPayloadSchema,
   updateProfilePayloadSchema,
@@ -135,7 +136,7 @@ async function handleToolCall(
     }
     const validated = validateToolOutput(name, normalizeToolPayload(args));
     const { payload, dropped } = keepOwnWords(
-      validated.payload as Record<string, unknown>,
+      asIdeas(validated.payload as Record<string, unknown>),
       mine,
       savedIdeas,
     );

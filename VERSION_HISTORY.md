@@ -1,0 +1,50 @@
+# Version history
+
+Local loop versions (`v0.x.y-loop`), newest last. `x` goes up for a teaching,
+architecture, or school milestone; `y` goes up for every other verified cycle.
+Nothing here is a public release, and nothing has been pushed.
+
+## How to read the scores
+
+- **Sim** is the builder's own score from code, tests, and a test browser. It is
+  self-graded, so treat it as a to-do list, not proof of quality.
+- **Field cap** is the most the app can claim today. It stays at 60 until live
+  sign-up and phone checks, real student testing, and a lawyer's review are
+  logged under "Field evidence".
+- A broken check, a way to skip the thinking, a cross-school leak, or an
+  unproven legal claim caps Sim at 85, whatever the pillars add up to.
+- Pillars: **UX** student and phone (16%), **PED** teaching (16%), **PAR** web and
+  phone parity (12%), **RES** sources and AI limits (12%), **B2B** school data
+  (12%), **LEG** privacy and safety (12%), **ACC** accessibility (10%), **DIF**
+  better than a plain chatbot (10%).
+- A commit can't contain its own hash, so each row's hash is filled in by the
+  commit after it.
+
+## Versions
+
+| Version | Date / cycle | Commit | Sim / cap | What changed | Rollback / notes |
+| --- | --- | --- | --- | --- | --- |
+| v0.1.0-loop | 2026-12-30, baseline | `8baebaf` | 83 / 60 | Audit only. UX 82, PED 78, PAR 88, RES 87, B2B 84, LEG 82, ACC 85, DIF 78 | Two ways to skip the thinking found, so the 85 cap applies |
+| v0.1.1-loop | 2026-12-30, cycle 1 | (next commit) | 84 / 60 | A question can be chosen only in the question step, after five papers are discussed and compared. A coach suggestion becomes an idea instead. PED 78→84 | Tests: `src/app/api/tests/gates.test.ts`. Revert restores the skip. Cap still applies: lesson answers can be pasted |
+
+## Baseline findings (v0.1.0-loop)
+
+1. **High, PED:** `PATCH /api/projects/[id]` and accepting a coach suggestion both
+   saved a chosen question with no papers read (`lib/patches/apply.ts`).
+2. **High, PED:** a lesson answer pasted from the lesson was accepted
+   (`lesson/respond/route.ts` had no own-words check).
+3. **Medium, UX:** deleting a question idea also dropped its discussion, with no
+   warning (`ideas-step.tsx`).
+4. **Medium, DIF/UX:** no example of what good critique looks like, and nothing
+   saying why this beats asking a chatbot (`src/app/page.tsx`).
+5. **Medium, B2B:** a teacher could still open plans after the school's agreement
+   ended (`app.teaches` in `0004_schools.sql` ignores it).
+6. **Medium, LEG:** the audit log had no deletion date; no policy checklist.
+7. **Low, ACC:** the phone's Coach tab has no main landmark, the privacy page's
+   logo sits outside one, and changing steps doesn't move keyboard focus.
+
+## Field evidence
+
+None logged yet. Needed: live sign-up on a phone, a student finishing all seven
+steps, a teacher's opinion, migrations tried on a copy of the live database, and
+a lawyer or school privacy office's review.

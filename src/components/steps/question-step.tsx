@@ -32,14 +32,6 @@ export function QuestionStep() {
   const [busy, setBusy] = useState<"review" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Take suggestions the student accepted from the coach.
-  const [seen, setSeen] = useState({ q: state.chosenQuestion, g: state.noveltyClaim });
-  if (seen.q !== state.chosenQuestion || seen.g !== state.noveltyClaim) {
-    setSeen({ q: state.chosenQuestion, g: state.noveltyClaim });
-    if (seen.q !== state.chosenQuestion) setQuestion(state.chosenQuestion ?? "");
-    if (seen.g !== state.noveltyClaim) setGap(state.noveltyClaim ?? "");
-  }
-
   async function getReview() {
     setBusy("review");
     setError(null);
