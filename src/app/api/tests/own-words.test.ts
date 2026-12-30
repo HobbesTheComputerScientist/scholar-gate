@@ -17,6 +17,7 @@ vi.mock("@/lib/ai/json", async (original) => ({
 }));
 
 const { POST: discuss } = await import("../projects/[id]/discuss/route");
+const { POST: lesson } = await import("../projects/[id]/lesson/respond/route");
 const { POST: choose } = await import("../projects/[id]/question/route");
 
 let done: () => void;
@@ -38,6 +39,21 @@ describe("work that isn't the student's own", () => {
     expect((await response.json()).error).toMatch(/paper's summary/);
     expect(jsonCompletion).not.toHaveBeenCalled();
     expect((await repo.getProject(STUDENT.id, id))?.state.discussions).toHaveLength(4);
+  });
+
+  it("turns back a lesson answer pasted from the lesson, but not one in the student's words", async () => {
+    const summary = "Memory consolidation is how the brain turns new, shaky memories into stable ones, mostly while you sleep at night.";
+    const { id } = await readyProject({
+      keyConcepts: [{
+        id: "c1", title: "Consolidation", summary, example: "", misconception: "", predict: "", check: null,
+        task: "Explain it.", resources: [], guess: "", response: "", feedback: "", understood: false,
+      }],
+    });
+    const answer = (text: string) => lesson(post({ conceptId: "c1", answer: text }), ctx(id));
+    expect((await answer(summary)).status).toBe(400);
+    expect(jsonCompletion).not.toHaveBeenCalled();
+    expect((await repo.getProject(STUDENT.id, id))?.state.keyConcepts[0].understood).toBe(false);
+    expect((await answer("Sleeping makes the stuff you just learned stick, so it is harder to lose.")).status).toBe(200);
   });
 
   it("accepts the same idea in the student's words", async () => {
