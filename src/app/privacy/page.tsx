@@ -20,6 +20,10 @@ const SECTIONS = [
     body: "Leave out full names, addresses, phone numbers, health details, and anything private about you or someone else. Your research doesn't need them.",
   },
   {
+    title: "On a shared computer",
+    body: "Unfinished answers are kept in this browser so a refresh doesn't lose them. Signing out clears them, so sign out when you're done on a school or library computer.",
+  },
+  {
     title: "The AI can be wrong",
     body: "Lessons, grades, and feedback are written by AI and can contain mistakes. Check anything important in the paper itself or with a teacher.",
   },
