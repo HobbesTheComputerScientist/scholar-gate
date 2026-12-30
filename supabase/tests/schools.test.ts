@@ -19,7 +19,7 @@ async function addSchool(t: TestDatabase, name: string) {
     ["admin", "teacher", "other", "student", "classmate"].map((role) => t.addUser(`${name}-${role}`)),
   );
   const [{ id: org }] = await t.server<{ id: string }>(
-    "insert into organizations (name) values ($1) returning id",
+    "insert into organizations (name, agreement_status, agreement_verified_at) values ($1, 'verified', now()) returning id",
     [name],
   );
   for (const [user, role] of [
@@ -116,6 +116,44 @@ describe("schools", () => {
     expect(await t.as(north.teacher, "update class_submissions set plan = 'x' returning id")).toEqual([]);
     expect(await t.as(north.teacher, "delete from class_submissions returning id")).toEqual([]);
     expect(await t.as(north.student, "update class_submissions set plan = '# Better' returning id")).toHaveLength(1);
+  });
+
+  it("takes student work only with a verified agreement, in a class that is running", async () => {
+    const again = () => t.as(south.student, "update class_submissions set plan = '# New' returning id");
+    const agreement = (status: string) =>
+      t.server(
+        "update organizations set agreement_status = $1, agreement_verified_at = case when $1 = 'verified' then now() end where id = $2",
+        [status, south.org],
+      );
+    const [{ id: extra }] = await t.as<{ id: string }>(
+      south.student,
+      "insert into projects (user_id, name) values ($1, 'Extra') returning id",
+      [south.student],
+    );
+    const handIn = () => t.as(south.student, HAND_IN, [south.room, south.org, extra, south.student]);
+
+    await agreement("pending");
+    await expect(handIn()).rejects.toThrow(DENIED);
+    await expect(again()).rejects.toThrow(DENIED);
+    await agreement("verified");
+    await t.as(south.teacher, "update classes set archived_at = now()");
+    await expect(handIn()).rejects.toThrow(DENIED);
+    await t.as(south.teacher, "update classes set archived_at = null");
+    expect(await again()).toHaveLength(1);
+    await t.as(south.student, "delete from projects where id = $1", [extra]);
+  });
+
+  it("dates a hand-in itself, so students can't dodge a deadline or deletion", async () => {
+    await expect(
+      t.as(north.student, "update class_submissions set submitted_at = now() + interval '9 years'"),
+    ).rejects.toThrow(DENIED);
+    await t.server("update class_submissions set submitted_at = now() - interval '9 days' where student_id = $1", [north.student]);
+    await t.as(north.student, "update class_submissions set plan = '# Later' returning id");
+    const [{ fresh }] = await t.server<{ fresh: boolean }>(
+      "select submitted_at > now() - interval '1 minute' as fresh from class_submissions where student_id = $1",
+      [north.student],
+    );
+    expect(fresh).toBe(true);
   });
 
   it("stops people from raising their own role or crossing schools", async () => {

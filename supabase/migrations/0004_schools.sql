@@ -182,8 +182,18 @@ returns boolean language sql stable security definer set search_path = '' as $$
                  where organization_id = org and user_id = person and role in ('teacher', 'admin'))
 $$;
 
+-- Student work moves only under a checked agreement, into a class still running.
+create or replace function app.accepts_work(class uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.classes c
+    join public.organizations o on o.id = c.organization_id
+    where c.id = class and c.archived_at is null and o.agreement_status = 'verified')
+$$;
+
 revoke all on all functions in schema app from public;
-grant execute on function app.org_role(uuid), app.in_class(uuid), app.teaches(uuid), app.is_staff(uuid, uuid)
+grant execute on function app.org_role(uuid), app.in_class(uuid), app.teaches(uuid), app.is_staff(uuid, uuid),
+  app.accepts_work(uuid)
   to authenticated, service_role;
 
 -- 4. Triggers -------------------------------------------------------------------
@@ -227,6 +237,21 @@ begin
   end loop;
 end $$;
 
+-- The clock is the server's: a student can't backdate a late plan, or postdate
+-- one to outlast the school's deletion limit.
+create or replace function app.stamp_submission()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if auth.uid() is not null then
+    new.submitted_at := now();
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists stamp on public.class_submissions;
+create trigger stamp before insert or update on public.class_submissions
+  for each row execute function app.stamp_submission();
+
 -- Whoever creates a class teaches it.
 create or replace function app.add_class_creator()
 returns trigger language plpgsql security definer set search_path = '' as $$
@@ -256,7 +281,7 @@ grant select, insert (organization_id, name, created_by), update (name, archived
 grant select, insert (class_id, organization_id, user_id, role), delete
   on public.class_members to authenticated;
 grant select, insert (class_id, organization_id, project_id, student_id, title, plan, synthesis, citations),
-  update (title, plan, synthesis, citations, submitted_at), delete
+  update (title, plan, synthesis, citations), delete
   on public.class_submissions to authenticated;
 grant select, insert (user_id, kind, method) on public.consent_records to authenticated;
 grant select on public.audit_log to authenticated;
@@ -340,12 +365,12 @@ create policy "students and their teachers see handed-in plans" on public.class_
 drop policy if exists "students hand in their own plan" on public.class_submissions;
 create policy "students hand in their own plan" on public.class_submissions
   for insert to authenticated
-  with check (student_id = (select auth.uid()) and app.in_class(class_id));
+  with check (student_id = (select auth.uid()) and app.in_class(class_id) and app.accepts_work(class_id));
 drop policy if exists "students update their own plan" on public.class_submissions;
 create policy "students update their own plan" on public.class_submissions
   for update to authenticated
   using (student_id = (select auth.uid()))
-  with check (student_id = (select auth.uid()) and app.in_class(class_id));
+  with check (student_id = (select auth.uid()) and app.in_class(class_id) and app.accepts_work(class_id));
 drop policy if exists "students take back their own plan" on public.class_submissions;
 create policy "students take back their own plan" on public.class_submissions
   for delete to authenticated using (student_id = (select auth.uid()));
