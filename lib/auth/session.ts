@@ -1,4 +1,6 @@
-import { isSupabaseConfigured } from "@/lib/db/repo";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+
+import { DatabaseUnavailableError, isSupabaseConfigured } from "@/lib/db/repo";
 import { getRepo } from "@/lib/db/server";
 import {
   getLocalUser,
@@ -30,6 +32,11 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       return getGuestUser();
     }
     const { data, error } = await supabase.auth.getUser();
+    // Unreachable is not signed out: don't tell someone their session ended.
+    const unreachable = isAuthRetryableFetchError(error) || (error?.status ?? 0) >= 500;
+    if (unreachable && process.env.VERCEL) {
+      throw new DatabaseUnavailableError();
+    }
     if (error || !data.user) {
       return getGuestUser();
     }

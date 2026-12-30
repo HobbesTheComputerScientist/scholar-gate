@@ -1,6 +1,6 @@
 import { createDocRepo, withOverflow } from "@/lib/db/doc-repo";
 import { localBackend } from "@/lib/db/local-store";
-import { isSupabaseConfigured, type DbRepo } from "@/lib/db/repo";
+import { DatabaseUnavailableError, isSupabaseConfigured, type DbRepo } from "@/lib/db/repo";
 import { createSupabaseDocBackend } from "@/lib/db/supabase-docs";
 import { createSupabaseRepo } from "@/lib/db/supabase-repo";
 import { supabasePublicEnv } from "@/lib/supabase/env";
@@ -41,7 +41,8 @@ const globalForSchema = globalThis as typeof globalThis & {
   __researchCoachWriteFailedAt?: number;
 };
 
-async function hasColumns(tables: Record<string, string>): Promise<boolean> {
+/** True or false when the database answered; null when it could not be reached. */
+async function hasColumns(tables: Record<string, string>): Promise<boolean | null> {
   const env = supabasePublicEnv();
   if (!env) return false;
   const headers = { apikey: env.anonKey, Authorization: `Bearer ${env.anonKey}` };
@@ -52,21 +53,24 @@ async function hasColumns(tables: Record<string, string>): Promise<boolean> {
           `${env.url}/rest/v1/${table}?select=${columns}&limit=0`,
           { headers, cache: "no-store", signal: AbortSignal.timeout(6000) },
         );
-        return response.ok;
+        // Too busy, waking up, or down says nothing about the columns.
+        return response.status >= 500 || response.status === 429 ? null : response.ok;
       } catch {
-        return false;
+        return null;
       }
     }),
   );
-  return results.every(Boolean);
+  if (results.includes(false)) return false;
+  return results.includes(null) ? null : true;
 }
 
 async function detectMode(): Promise<Check> {
-  const mode: Persistence = (await hasColumns(REQUIRED_COLUMNS))
-    ? "supabase"
-    : (await hasColumns(DOCUMENT_COLUMNS))
-      ? "documents"
-      : "local";
+  const tables = await hasColumns(REQUIRED_COLUMNS);
+  // Only a clear "no" rules tables out; guessing would split a project in two.
+  const documents = tables === false && (await hasColumns(DOCUMENT_COLUMNS));
+  const mode: Persistence = tables ? "supabase" : documents ? "documents" : "local";
+  // A host's disk doesn't last, so falling back to it would lose work.
+  if (mode === "local" && process.env.VERCEL) throw new DatabaseUnavailableError();
   console.info(`[db] project storage: ${mode}`);
   return { mode, checkedAt: Date.now() };
 }
@@ -88,16 +92,25 @@ export async function getPersistence(
         ...result,
         checkedAt: Date.now(),
       });
-      void detectMode().then((fresh) => {
-        if (fresh.mode !== "local") {
-          globalForSchema.__researchCoachMode = Promise.resolve(fresh);
-        }
-      });
+      void detectMode().then(
+        (fresh) => {
+          if (fresh.mode !== "local") {
+            globalForSchema.__researchCoachMode = Promise.resolve(fresh);
+          }
+        },
+        () => undefined, // Keep using what worked; the next request will tell.
+      );
       return result.mode;
     }
   }
   const next = detectMode();
   globalForSchema.__researchCoachMode = next;
+  // Don't remember a failure: the next request should look again.
+  next.catch(() => {
+    if (globalForSchema.__researchCoachMode === next) {
+      globalForSchema.__researchCoachMode = undefined;
+    }
+  });
   return (await next).mode;
 }
 

@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { AiBusyError } from "@/lib/ai/json";
 import { RateLimitError } from "@/lib/api/limit";
 import { AuthRequiredError } from "@/lib/auth/session";
+import { DatabaseUnavailableError } from "@/lib/db/repo";
 
 export function jsonError(message: string, status: number) {
   return Response.json({ error: message }, { status });
@@ -20,6 +21,9 @@ export function handleApiError(error: unknown) {
         headers: { "Retry-After": String(Math.max(60, Math.ceil(error.retryAfterMs / 1000))) },
       },
     );
+  }
+  if (error instanceof DatabaseUnavailableError) {
+    return jsonError(error.message, 503);
   }
   if (error instanceof RateLimitError) {
     return jsonError(error.message, 429);

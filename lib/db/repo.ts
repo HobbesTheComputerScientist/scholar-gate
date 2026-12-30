@@ -77,6 +77,14 @@ export type DbRepo = {
   ): Promise<ProposedPatch>;
 };
 
+/** The database can't be reached (paused, slow, or offline). Nothing is lost. */
+export class DatabaseUnavailableError extends Error {
+  constructor() {
+    super("We can't reach your saved projects right now. Nothing is lost. Wait a minute, then refresh the page.");
+    this.name = "DatabaseUnavailableError";
+  }
+}
+
 export function isSupabaseConfigured(): boolean {
   return Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
