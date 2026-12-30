@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Logo } from "@/src/components/logo";
+import { YourData } from "@/src/components/your-data";
 
 export const metadata: Metadata = { title: "Privacy and AI | Research Coach" };
 
@@ -23,8 +24,8 @@ const SECTIONS = [
     body: "Lessons, grades, and feedback are written by AI and can contain mistakes. Check anything important in the paper itself or with a teacher.",
   },
   {
-    title: "Deleting your work",
-    body: "Deleting a project from your home page removes it, its chat, and its papers.",
+    title: "How long we keep it",
+    body: "Until you delete it. Deleting a project from your home page removes it, its chat, and its papers. The companies above may keep their own short-term logs.",
   },
 ];
 
@@ -42,6 +43,15 @@ export default function PrivacyPage() {
             <p className="text-pretty leading-relaxed text-slate-300">{section.body}</p>
           </section>
         ))}
+        <section className="space-y-3">
+          <div className="space-y-1.5">
+            <h2 className="font-semibold">Your data, your choice</h2>
+            <p className="text-pretty leading-relaxed text-slate-300">
+              Get a copy of everything you&apos;ve written here, or delete all of it at once.
+            </p>
+          </div>
+          <YourData />
+        </section>
         <p className="text-sm text-slate-400">
           Research Coach is in beta. It&apos;s for people 13 and older. If you&apos;re under
           18, you need a parent&apos;s or guardian&apos;s permission to make an account.
