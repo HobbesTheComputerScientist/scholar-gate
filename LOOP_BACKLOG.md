@@ -14,7 +14,6 @@ Ideas found during the improvement loop that were left out on purpose.
   quiz as passed: both sit in rows they own. Fixing it needs a server-only key.
   It matters once a teacher relies on the score.
 - Save the sign-up age confirmation to `consent_records` once 0004 is live.
-- Log when a teacher views a student's plan.
 
 ## Scale
 - Per-person AI limits live in each server's memory. Move them to the database
@@ -22,7 +21,17 @@ Ideas found during the improvement loop that were left out on purpose.
   presses the same button at once.
 - The paper cache is also per server.
 
+## Phone and web
+- Works only online: no service worker, so the installed app needs a connection.
+  Edits that can't be saved wait in the open page and are lost if it is closed.
+- Test on real phones: home-screen install, keyboard, print and share. iPhones
+  ignore the setting that shrinks the page above the keyboard.
+- A read-only link to a finished plan (needs a decision about who can open it).
+
 ## Learning
+- Pasted text is matched word for word, so a lightly reworded paste from another
+  AI still gets through.
+- If papers are swapped after comparing, the old comparison still counts.
 - Ask testers whether comparing papers makes Part 2 feel too long.
 - Show students which kinds of critique they have practised.
 - Handing in a plan to a teacher, and teacher comments.

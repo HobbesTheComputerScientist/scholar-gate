@@ -13,6 +13,7 @@ import {
   getGeminiApiKey,
   streamWithFallback,
 } from "@/lib/ai/gemini";
+import { withoutBackstage } from "@/lib/ai/backstage";
 import {
   GroqUnavailableError,
   getGroqApiKey,
@@ -200,6 +201,11 @@ function parseArgs(raw: string): unknown {
   }
 }
 
+const WRITE_NOW: GroqMessage = {
+  role: "user",
+  content: "(Write your reply to the student now, using what you have. No more tool calls.)",
+};
+
 /** Groq tool loop (OpenAI-style messages). Fast primary provider. */
 async function* runGroqCoach(
   assembled: { system: string; user: string },
@@ -216,26 +222,50 @@ async function* runGroqCoach(
   for (let round = 0; round <= GROQ_TOOL_ROUNDS; round += 1) {
     // Last round: no tools, so the model must write its reply.
     const offerTools = round < GROQ_TOOL_ROUNDS;
-    const started = await streamGroq({
-      messages,
-      tools: offerTools ? tools : undefined,
-      model,
-    });
-    model = started.model;
-
     let calls: { id: string; name: string; arguments: string }[] = [];
     let content = "";
-    for await (const event of started.events) {
-      if (event.type === "text") {
-        wroteText = true;
-        yield { type: "text", delta: event.delta };
-      } else {
-        content = event.content;
-        calls = event.toolCalls.map((call) => ({
-          id: call.id,
-          name: call.function.name,
-          arguments: call.function.arguments,
-        }));
+    let avoid: string | undefined;
+    for (let attempt = 0; ; attempt += 1) {
+      const started = await streamGroq({
+        messages: offerTools ? messages : [...messages, WRITE_NOW],
+        tools: offerTools ? tools : undefined,
+        model: avoid ? undefined : model,
+        avoid,
+      });
+      model = started.model;
+      let wroteNow = false;
+      const spoken = withoutBackstage();
+      try {
+        for await (const event of started.events) {
+          if (event.type === "text") {
+            const delta = spoken.push(event.delta);
+            if (!delta) continue;
+            if (delta.trim()) wroteText = wroteNow = true;
+            yield { type: "text", delta };
+          } else {
+            const rest = spoken.end();
+            if (rest.trim()) wroteText = wroteNow = true;
+            if (rest) yield { type: "text", delta: rest };
+            content = event.content;
+            calls = event.toolCalls.map((call) => ({
+              id: call.id,
+              name: call.function.name,
+              arguments: call.function.arguments,
+            }));
+          }
+        }
+        break;
+      } catch (error) {
+        const rest = spoken.end();
+        if (rest.trim()) {
+          wroteText = wroteNow = true;
+          yield { type: "text", delta: rest };
+        }
+        // A model can break off before writing anything, for example by calling
+        // a tool it wasn't offered. Another model can still answer.
+        if (wroteNow || attempt > 0) throw error;
+        console.warn(`[coach] ${model} broke off; asking another model.`);
+        avoid = model;
       }
     }
 
@@ -279,7 +309,7 @@ export async function* runCoach(
     let wroteText = false;
     try {
       for await (const event of runGroqCoach(assembled, studentOf(input))) {
-        if (event.type === "text") wroteText = true;
+        if (event.type === "text" && event.delta.trim()) wroteText = true;
         yield event;
       }
       if (wroteText) return;
@@ -294,7 +324,7 @@ export async function* runCoach(
         return;
       }
       if (error instanceof GroqUnavailableError) waitMs = error.retryAfterMs;
-      else if (!getGeminiApiKey()) throw error;
+      // Anything else: a short backup reply is better than none.
     }
     // Groq produced nothing usable: fall through to Gemini / built-in reply.
   }

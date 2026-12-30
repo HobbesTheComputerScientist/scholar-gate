@@ -219,13 +219,16 @@ export async function streamGroq(params: {
   messages: GroqMessage[];
   tools?: GroqTool[];
   maxTokens?: number;
-  /** Continue on this model only (mid tool loop). */
+  /** Continue on this model if it is still working (mid tool loop). */
   model?: string;
+  /** A model that just broke off this very reply. */
+  avoid?: string;
 }): Promise<{ model: string; events: AsyncGenerator<GroqStreamEvent> }> {
   // Prefer the model already used this turn, but any Groq model can take
   // over (no thought signatures, unlike Gemini).
   const models = () => {
-    const chain = groqModelChain();
+    const all = groqModelChain();
+    const chain = all.length > 1 ? all.filter((m) => m !== params.avoid) : all;
     return params.model
       ? [params.model, ...chain.filter((m) => m !== params.model)]
       : chain;

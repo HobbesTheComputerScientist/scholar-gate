@@ -33,6 +33,12 @@ shadcn/ui, Supabase (auth + Postgres + RLS), Groq (primary) and Google Gemini
   a test in `supabase/tests/`.
 - On Vercel, never fall back to local storage: throw `DatabaseUnavailableError`.
 - Gemini stays off when hosted (`getGeminiApiKey`): its terms bar under-18 apps.
+- Answers copied from an abstract or the coach are refused before any AI call,
+  and a coach suggestion keeps only what the student said (`lib/own-words.ts`).
+- Steps and the phone's Coach tab live in the address (`?step=&view=`); change
+  them with `goTo` / `show` so Back works. Touch targets are at least 44 px
+  (`pointer-coarse:`). New `localStorage` drafts use `useDraft` and a key that
+  `clearDrafts` knows.
 - After changing a coach prompt, run `npm run eval` and read the replies.
 - Validate API input and tool output with zod.
 - Change project state only through `repo.mutateProjectState(edit)`; `edit`
@@ -66,21 +72,24 @@ src/components/
   discussion.tsx                 guided discussion, used for ideas and papers
   coach-panel.tsx  suggestions.tsx  markdown.tsx  auto-field.tsx  ui-bits.tsx
 components/ui/                   shadcn button, dialog, input, textarea
-lib/client/                      browser fetch helper + SSE reader
+lib/client/                      fetch helper, SSE reader, drafts, save-queue.ts
 lib/db/                          types, zod schemas, repo interface, storage
 lib/auth/  lib/supabase/         sessions, guest cookie, Supabase clients
 lib/phases/gates.ts  steps.ts    Part 1 exit criteria / the seven steps
 lib/orient/                      quiz: ai-check.ts (write, grade), check.ts (score)
 lib/discussions.ts  learning-links.ts  see "Lessons and discussions"
-lib/api/limit.ts                 AI requests per person
+lib/api/limit.ts  once.ts        AI requests per person / share a running request
+lib/own-words.ts                 spots pasted, repeated, or coach-written text
 lib/orient/stated-question.ts    spots "I wonder if…" ideas in chat
 lib/prompt/assemble.ts           the coach's master prompt
 lib/ai/run-coach.ts  tools.ts    tool loop and tool declarations
 lib/ai/study-aids.ts             lesson, angles, paper explainer, question review
 lib/ai/json.ts groq.ts gemini.ts providers
+lib/ai/backstage.ts              keeps the coach's instructions out of replies
 lib/papers/  lib/patches/        OpenAlex client / applying edits + suggestions
 lib/plan.ts                      the finished plan as Markdown
 lib/account.ts                   download or delete all of a person's data
+src/app/api/tests/               routes against a temporary store, AI faked
 evals/                           live coach checks (`npm run eval`)
 supabase/tests/                  migrations and access rules on a real Postgres
 lib/summaries/rolling.ts         recap every 20 messages

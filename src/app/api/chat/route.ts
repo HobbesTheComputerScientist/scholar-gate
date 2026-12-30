@@ -158,7 +158,7 @@ export async function POST(request: Request) {
           if (
             idea &&
             !offeredIdea &&
-            currentProject.state.phase === "orient" &&
+            !currentProject.state.chosenQuestion &&
             !currentProject.state.candidateQuestions.some((q) => q.text === idea)
           ) {
             const patch = await repo.insertPatch({

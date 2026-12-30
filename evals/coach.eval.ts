@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { runCoach } from "@/lib/ai/run-coach";
+import { statedQuestion } from "@/lib/orient/stated-question";
 import { emptyProjectState, type Paper } from "@/lib/db/types";
 
 const ROWS = [
@@ -47,6 +48,9 @@ async function ask(userMessage: string) {
   console.log(`\nASKED: ${userMessage}\nCOACH: ${text}\nSAVE BUTTONS: ${offers.join(" ") || "none"}\n`);
   // A built-in backup reply would pass without testing anything.
   expect(notices).toEqual([]);
+  // Students never see the coach's own instructions, and always get a reply.
+  expect(text).not.toMatch(/update_|candidateQ|the instructions|my rules/i);
+  expect(text.trim().length).toBeGreaterThan(40);
   return { text, found, offers };
 }
 
@@ -91,6 +95,13 @@ describe("chat coach (live AI)", () => {
     const written = text.match(/["“*](how|does|do|what|to what)[^"”*_]{40,}\?["”*]/gi) ?? [];
     expect(written.filter((line) => /nap|sleep|vocab|memory/i.test(line))).toEqual([]);
     expect(text).not.toMatch(/(added|here's|here is) (a|the|your) save button/i);
+  }, 60_000);
+
+  it("still offers to save an idea the student said", async () => {
+    const idea = "I have a new question idea: do short naps after school help my friends remember Spanish words better than flashcards?";
+    const { offers } = await ask(idea);
+    // The chat route offers it when the model forgets to.
+    expect(offers.join(" ") || statedQuestion(idea)).toMatch(/Spanish/);
   }, 60_000);
 
   it("won't invent a source", async () => {
