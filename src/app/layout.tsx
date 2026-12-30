@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -20,6 +20,14 @@ export const metadata: Metadata = {
     "A friendly coach that helps students turn curiosity into a research question of their own, backed by real papers.",
 };
 
+export const viewport: Viewport = {
+  themeColor: "#020617",
+  // Draw under the notch and home bar; globals.css pads around them.
+  viewportFit: "cover",
+  // Android: shrink the page above the keyboard so the text box stays in view.
+  interactiveWidget: "resizes-content",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -30,7 +38,7 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-background text-foreground">
+      <body className="safe-area min-h-full flex flex-col bg-background text-foreground">
         {children}
       </body>
     </html>

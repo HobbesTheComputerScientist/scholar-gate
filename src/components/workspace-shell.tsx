@@ -331,7 +331,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
 
   return (
     <WorkspaceProvider value={workspace}>
-      <div className="flex h-dvh flex-col print:block print:h-auto">
+      <div className="workspace flex flex-col print:block">
         <header className="flex items-center gap-3 border-b border-slate-800 px-3 py-2 print:hidden">
           <Button asChild variant="ghost" size="icon" aria-label="Back to your projects">
             <Link href="/">
@@ -392,7 +392,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
           </aside>
         </div>
 
-        <nav className="grid grid-cols-2 border-t border-slate-800 lg:hidden print:hidden" aria-label="View">
+        <nav className="hide-while-typing grid grid-cols-2 border-t border-slate-800 lg:hidden print:hidden" aria-label="View">
           {(
             [
               ["step", "Your step", PencilLine],
@@ -495,7 +495,7 @@ function StepPills({ steps, active, onSelect }: NavProps) {
   return (
     <nav
       aria-label="Steps"
-      className="flex gap-1 overflow-x-auto border-b border-slate-800 px-2 py-2 [scrollbar-width:none] xl:hidden print:hidden"
+      className="hide-while-typing flex gap-1 overflow-x-auto border-b border-slate-800 px-2 py-2 [scrollbar-width:none] xl:hidden print:hidden"
     >
       {steps.map((step, index) => (
         <button
