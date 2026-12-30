@@ -65,6 +65,10 @@ describe("schools", () => {
   const count = async (user: string | null, table: string, where = "true") =>
     (await t.as(user, `select 1 from ${table} where ${where}`)).length;
 
+  const plans = (user: string | null, room: string) =>
+    t.as<{ id: string }>(user, "select * from class_plans($1)", [room]);
+  const open = (user: string | null, id: string) => t.as(user, "select * from open_plan($1)", [id]);
+
   it("keeps every school table closed to other schools and to visitors", async () => {
     for (const table of SCHOOL_TABLES) {
       const key = table === "organizations" ? "id" : "organization_id";
@@ -84,7 +88,10 @@ describe("schools", () => {
   });
 
   it("shows a teacher the handed-in plan, but never the project behind it", async () => {
-    expect(await count(north.teacher, "class_submissions")).toBe(1);
+    const list = await plans(north.teacher, north.room);
+    expect(list).toHaveLength(1);
+    expect(JSON.stringify(list)).not.toContain("My plan");
+    expect(await open(north.teacher, list[0].id)).toMatchObject([{ plan: "# My plan" }]);
     for (const table of ["projects", "messages", "orient_checks", "papers"]) {
       expect(await count(north.teacher, table), table).toBe(0);
       expect(await count(north.admin, table), table).toBe(0);
@@ -92,7 +99,21 @@ describe("schools", () => {
     // Not this class's teacher, not the admin, not a classmate.
     for (const person of [north.otherTeacher, north.admin, north.classmate]) {
       expect(await count(person, "class_submissions")).toBe(0);
+      expect(await plans(person, north.room)).toEqual([]);
+      await expect(open(person, list[0].id)).rejects.toThrow("Plan not found.");
     }
+    await expect(open(null, list[0].id)).rejects.toThrow(DENIED);
+  });
+
+  it("logs every plan a teacher opens, and leaves no way around the log", async () => {
+    const [{ id }] = await plans(south.teacher, south.room);
+    const views = () =>
+      t.as(south.admin, "select actor_id, subject_id, target_id from audit_log where action = 'view'");
+    expect(await views()).toEqual([]);
+    await open(south.teacher, id);
+    expect(await views()).toEqual([{ actor_id: south.teacher, subject_id: south.student, target_id: id }]);
+    // Reading the table directly shows a teacher nothing.
+    expect(await count(south.teacher, "class_submissions")).toBe(0);
   });
 
   it("does not show students their classmates", async () => {
@@ -209,7 +230,7 @@ describe("schools", () => {
 
   it("ends a teacher's access as soon as they stop being staff", async () => {
     await t.as(south.admin, "update organization_members set role = 'student' where user_id = $1", [south.teacher]);
-    expect(await count(south.teacher, "class_submissions")).toBe(0);
+    expect(await plans(south.teacher, south.room)).toEqual([]);
     await t.as(south.admin, "delete from organization_members where user_id = $1", [south.teacher]);
     expect(await count(south.teacher, "classes")).toBe(0);
   });

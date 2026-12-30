@@ -19,6 +19,10 @@ changes nothing for students today.
 | Audit log | no | no | yes | no |
 
 - Handing in a plan makes a **copy**. The student can change it or take it back.
+- Students can hand in only while the school's agreement is `verified` and the
+  class isn't archived. The database sets the hand-in time, not the student.
+- Teachers read plans through `class_plans` (a list) and `open_plan` (one plan).
+  Each opened plan is written to the audit log, and there is no other way in.
 - A teacher loses access when they leave the class or stop being staff.
 - Admins can't change their own role, so a school always keeps one.
 
@@ -39,7 +43,6 @@ Engineering:
 - [ ] Run migrations 0003 and 0004 on a copy of the live database first, then live
 - [ ] Invitations or class codes (only the server can add people today)
 - [ ] Class, hand-in, and teacher screens
-- [ ] Record views of a student's plan in the audit log (only changes are logged)
 - [ ] Turn on daily `select app.delete_expired_submissions();`
 - [ ] Shared AI limits per school (today they are per person, per server)
 - [ ] A paid AI plan: the free one covers about 5 students a day

@@ -129,7 +129,7 @@ create table if not exists public.audit_log (
   -- No foreign keys: the record outlives what it describes.
   organization_id uuid not null,
   actor_id uuid,
-  action text not null check (action in ('insert', 'update', 'delete')),
+  action text not null check (action in ('insert', 'update', 'delete', 'view')),
   target_table text not null,
   target_id uuid,
   subject_id uuid,
@@ -357,11 +357,11 @@ create policy "staff remove students and people can leave" on public.class_membe
   using (user_id = (select auth.uid()) or app.org_role(organization_id) = 'admin'
          or (role = 'student' and app.teaches(class_id)));
 
--- Admins manage people, not student work, so they are not included here.
-drop policy if exists "students and their teachers see handed-in plans" on public.class_submissions;
-create policy "students and their teachers see handed-in plans" on public.class_submissions
-  for select to authenticated
-  using (student_id = (select auth.uid()) or app.teaches(class_id));
+-- Teachers read plans through the functions in section 7, which log each view.
+-- Admins manage people, not student work, so they have no way in at all.
+drop policy if exists "students see their own handed-in plans" on public.class_submissions;
+create policy "students see their own handed-in plans" on public.class_submissions
+  for select to authenticated using (student_id = (select auth.uid()));
 drop policy if exists "students hand in their own plan" on public.class_submissions;
 create policy "students hand in their own plan" on public.class_submissions
   for insert to authenticated
@@ -388,7 +388,40 @@ drop policy if exists "admins read the audit log" on public.audit_log;
 create policy "admins read the audit log" on public.audit_log
   for select to authenticated using (app.org_role(organization_id) = 'admin');
 
--- 7. Deleting data --------------------------------------------------------------
+-- 7. How teachers read handed-in plans ------------------------------------------
+-- Who handed in what, without the writing itself.
+create or replace function public.class_plans(class uuid)
+returns table (id uuid, student_id uuid, title text, submitted_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select s.id, s.student_id, s.title, s.submitted_at
+  from public.class_submissions s
+  where s.class_id = class and app.teaches(class)
+  order by s.submitted_at desc
+$$;
+
+-- Opens one plan and writes down who opened it. No plan without the log line.
+create or replace function public.open_plan(submission uuid)
+returns table (id uuid, student_id uuid, title text, plan text, synthesis jsonb,
+               citations jsonb, submitted_at timestamptz)
+language plpgsql security definer set search_path = '' as $$
+declare found_row public.class_submissions;
+begin
+  select * into found_row from public.class_submissions s where s.id = submission;
+  -- The same answer for "not yours" and "doesn't exist", so ids can't be probed.
+  if found_row.id is null or not app.teaches(found_row.class_id) then
+    raise exception 'Plan not found.';
+  end if;
+  insert into public.audit_log
+    (organization_id, actor_id, action, target_table, target_id, subject_id)
+  values (found_row.organization_id, auth.uid(), 'view', 'class_submissions',
+          found_row.id, found_row.student_id);
+  return query select found_row.id, found_row.student_id, found_row.title, found_row.plan,
+    found_row.synthesis, found_row.citations, found_row.submitted_at;
+end $$;
+revoke all on function public.class_plans(uuid), public.open_plan(uuid) from public, anon;
+grant execute on function public.class_plans(uuid), public.open_plan(uuid) to authenticated;
+
+-- 8. Deleting data --------------------------------------------------------------
 -- Deletes handed-in plans past each school's limit. Run it daily from the
 -- server or Supabase Cron: select app.delete_expired_submissions();
 create or replace function app.delete_expired_submissions()
