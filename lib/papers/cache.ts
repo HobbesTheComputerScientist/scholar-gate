@@ -1,7 +1,8 @@
 /**
  * Remembers paper lookups for a while, shared by everyone on this server. A
  * class searching one topic costs one request, and a hiccup at OpenAlex can be
- * covered by a slightly old answer. Holds search words only, never who asked.
+ * covered by a slightly old answer. AI explanations of a paper are kept the same
+ * way. Holds search words and fingerprints only, never who asked.
  */
 
 const FRESH_MS = 60 * 60_000;

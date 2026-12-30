@@ -164,7 +164,6 @@ export function PapersStep() {
               <PaperResult
                 key={hit.externalId}
                 hit={hit}
-                topic={project.state.interest}
                 saved={papers.some((paper) => paper.externalId === hit.externalId)}
                 saving={savingId === hit.externalId}
                 onSave={() => void savePaper(hit)}
@@ -186,14 +185,12 @@ function byline(paper: Pick<PaperHit, "authors" | "year">) {
 
 function PaperResult({
   hit,
-  topic,
   saved,
   saving,
   onSave,
   onDiscuss,
 }: {
   hit: PaperHit;
-  topic: string;
   saved: boolean;
   saving: boolean;
   onSave: () => void;
@@ -210,7 +207,7 @@ function PaperResult({
     setError(null);
     try {
       const body = await api<{ explanation: PaperExplanation }>("/api/papers/explain", {
-        body: { title: hit.title, abstract: hit.abstract?.slice(0, 12000), topic },
+        body: { title: hit.title, abstract: hit.abstract?.slice(0, 12000) },
       });
       setExplanation(body.explanation);
     } catch (explainError) {

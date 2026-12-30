@@ -36,7 +36,7 @@ describe("study aids (live AI)", () => {
   }, 60_000);
 
   it("explains a paper and asks about its method without judging it", async () => {
-    const said = await explainPaper({ title: paper.title, abstract: ABSTRACT, topic: "naps" });
+    const said = await explainPaper({ title: paper.title, abstract: ABSTRACT });
     console.log(JSON.stringify(said, null, 1));
     expect(said.lookFor).toMatch(/\?$/);
     expect(said.lookFor).not.toMatch(/too small|only 60|biased|weak|limitation/i);

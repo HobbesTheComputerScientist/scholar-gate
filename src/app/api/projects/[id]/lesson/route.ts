@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { handleApiError, jsonError } from "@/lib/api/http";
 import { guardAi } from "@/lib/api/limit";
+import { once } from "@/lib/api/once";
 import { writeLesson } from "@/lib/ai/study-aids";
 import { experienceLevelSchema } from "@/lib/db/schema";
 import { getRepo } from "@/lib/db/server";
@@ -26,14 +27,16 @@ export async function POST(request: Request, context: Ctx) {
     if (!isInterestSpecific(project.state.interest)) {
       return jsonError("Make your topic a bit more specific first.", 400);
     }
-    guardAi(user.id);
     const experienceLevel = level ?? project.state.experienceLevel;
-    const keyConcepts = await writeLesson({ ...project.state, experienceLevel });
-    const updated = await repo.mutateProjectState(user.id, id, (state) => ({
-      ...state,
-      experienceLevel,
-      keyConcepts,
-    }));
+    const updated = await once(`lesson:${user.id}:${id}:${experienceLevel}`, async () => {
+      guardAi(user.id);
+      const keyConcepts = await writeLesson({ ...project.state, experienceLevel });
+      return repo.mutateProjectState(user.id, id, (state) => ({
+        ...state,
+        experienceLevel,
+        keyConcepts,
+      }));
+    });
     return Response.json({ project: updated });
   } catch (error) {
     return handleApiError(error);

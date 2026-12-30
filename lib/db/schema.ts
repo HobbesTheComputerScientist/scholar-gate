@@ -308,7 +308,6 @@ export const saveByOpenAlexIdSchema = z.object({
 export const explainPaperSchema = z.object({
   title: z.string().trim().min(1).max(500),
   abstract: z.string().trim().min(40).max(12000),
-  topic: z.string().trim().max(500).default(""),
 });
 
 /**
