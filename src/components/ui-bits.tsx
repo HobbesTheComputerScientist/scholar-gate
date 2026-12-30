@@ -3,6 +3,7 @@
 import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** Inline "working" label for buttons and panels. */
@@ -66,6 +67,40 @@ export function FieldLabel({
         {label}
       </label>
       {help ? <p className="text-sm text-slate-400">{help}</p> : null}
+    </div>
+  );
+}
+
+/** Asks before something the student can't undo. Focus starts on the safe choice. */
+export function ConfirmBox({
+  question,
+  detail,
+  confirm,
+  cancel,
+  onConfirm,
+  onCancel,
+}: {
+  question: string;
+  detail: string;
+  confirm: string;
+  cancel: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div role="alertdialog" aria-label={question} aria-describedby="confirm-detail" className="space-y-3 rounded-xl border border-amber-300/40 bg-amber-300/5 p-4">
+      <div className="space-y-1">
+        <p className="font-medium text-slate-100">{question}</p>
+        <p id="confirm-detail" className="text-sm leading-relaxed text-slate-300">{detail}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" autoFocus onClick={onCancel}>
+          {cancel}
+        </Button>
+        <Button size="sm" variant="destructive" onClick={onConfirm}>
+          {confirm}
+        </Button>
+      </div>
     </div>
   );
 }

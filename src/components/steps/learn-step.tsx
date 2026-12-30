@@ -18,7 +18,7 @@ import {
 } from "@/lib/db/types";
 import { isInterestSpecific } from "@/lib/phases/gates";
 import { cn } from "@/lib/utils";
-import { Chip, ErrorNote, StepIntro, Working } from "@/src/components/ui-bits";
+import { Chip, ConfirmBox, ErrorNote, StepIntro, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
 
 export function LearnStep() {
@@ -30,11 +30,16 @@ export function LearnStep() {
   });
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A new level waiting for the student's OK, because it erases their answers. */
+  const [newLevel, setNewLevel] = useState<ExperienceLevel | null>(null);
   const requested = useRef(false);
   const top = useRef<HTMLOListElement>(null);
   const ready = isInterestSpecific(interest);
 
+  const answered = concepts.filter((row) => row.response || row.guess).length;
+
   async function writeLesson(level?: ExperienceLevel) {
+    setNewLevel(null);
     setWriting(true);
     setError(null);
     try {
@@ -172,8 +177,7 @@ export function LearnStep() {
         </summary>
         <div className="mt-4 space-y-3">
           <p className="text-slate-400">
-            Pick a level to get a new lesson. It replaces this one and your answers in it, and your
-            quiz and coach change to match.
+            Pick a level to get a new lesson. Your quiz and coach change to match.
           </p>
           <ul className="divide-y divide-slate-800 rounded-xl border border-slate-800">
             {EXPERIENCE_LEVELS.map((level) => (
@@ -181,7 +185,7 @@ export function LearnStep() {
                 <button
                   type="button"
                   className="w-full px-4 py-3 text-left hover:bg-slate-800/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  onClick={() => void writeLesson(level)}
+                  onClick={() => (answered > 0 ? setNewLevel(level) : void writeLesson(level))}
                 >
                   <span className="font-medium text-slate-100">{LEVELS[level].name}</span>
                   {level === experienceLevel ? <span className="text-sky-300"> (yours now)</span> : null}
@@ -190,6 +194,16 @@ export function LearnStep() {
               </li>
             ))}
           </ul>
+          {newLevel ? (
+            <ConfirmBox
+              question={`Get a new ${LEVELS[newLevel].name} lesson?`}
+              detail={`This erases this lesson and your answers to ${answered} of its ${concepts.length} ideas. You can't get them back. Your question ideas, papers, and chat stay.`}
+              confirm="Erase and get a new lesson"
+              cancel="Keep this lesson"
+              onConfirm={() => void writeLesson(newLevel)}
+              onCancel={() => setNewLevel(null)}
+            />
+          ) : null}
         </div>
       </details>
       {error ? <ErrorNote>{error}</ErrorNote> : null}

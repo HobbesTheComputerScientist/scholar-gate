@@ -23,7 +23,7 @@ import {
 } from "@/lib/papers/openalex";
 import { PAPERS_NEEDED, canSynthesize } from "@/lib/phases/gates";
 import { DiscussionThread } from "@/src/components/discussion";
-import { Chip, ErrorNote, FieldLabel, StepIntro, Working } from "@/src/components/ui-bits";
+import { Chip, ConfirmBox, ErrorNote, FieldLabel, StepIntro, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
 
 const MODES: { id: PaperSearchMode; label: string }[] = [
@@ -507,6 +507,7 @@ function SavedPaper({
   onRemove: () => void;
 }) {
   const { project } = useWorkspace();
+  const [removing, setRemoving] = useState(false);
   const link = paper.openAccessUrl ?? paper.url;
   const discussed = isDiscussed(project.state, "paper", paper.externalId);
   return (
@@ -527,10 +528,23 @@ function SavedPaper({
           )}
           <p className="text-sm text-slate-400">{byline(paper)}</p>
         </div>
-        <Button variant="ghost" size="icon" aria-label={`Remove ${paper.title}`} onClick={onRemove}>
+        <Button variant="ghost" size="icon" aria-label={`Remove ${paper.title}`} onClick={() => (discussed ? setRemoving(true) : onRemove())}>
           <Trash2 className="text-slate-400" aria-hidden />
         </Button>
       </div>
+      {removing ? (
+        <ConfirmBox
+          question="Remove a paper you discussed?"
+          detail="It will no longer count toward your five or show in your plan. If you save the same paper again, your discussion comes back."
+          confirm="Remove paper"
+          cancel="Keep it"
+          onConfirm={() => {
+            setRemoving(false);
+            onRemove();
+          }}
+          onCancel={() => setRemoving(false)}
+        />
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant={discussed || open ? "outline" : "default"} aria-expanded={open} onClick={onToggle}>
           {discussed ? <Check className="text-emerald-300" aria-hidden /> : null}
