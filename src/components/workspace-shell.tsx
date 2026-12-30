@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { api, messageOf } from "@/lib/client/api";
+import { createSaveQueue, withEdit } from "@/lib/client/save-queue";
 import { streamChat } from "@/lib/client/stream-chat";
 import type {
   ChatMessage,
@@ -63,7 +64,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
   const [data, setData] = useState<Payload | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
+  const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "unsaved">("idle");
   const [step, setStep] = useState<StepId | null>(null);
   const [view, setView] = useState<"step" | "coach">("step");
   const [sending, setSending] = useState(false);
@@ -72,13 +73,53 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [busyPatchId, setBusyPatchId] = useState<string | null>(null);
   const main = useRef<HTMLElement>(null);
-  const saves = useRef(0);
+  const [queue] = useState(() =>
+    createSaveQueue({
+      send: async (edit) => {
+        const body = await api<{ project: Project }>(`/api/projects/${projectId}`, {
+          method: "PATCH",
+          body: edit,
+          // Lets the save finish if a phone puts the page to sleep.
+          keepalive: document.visibilityState === "hidden",
+        });
+        return body.project;
+      },
+      onStart: () => setSaving("saving"),
+      onSaved: (next) => {
+        setData((current) => (current ? { ...current, project: next } : current));
+        setSaving("saved");
+        setError(null);
+      },
+      onError: (saveError, kept) => {
+        setSaving(kept ? "unsaved" : "idle");
+        setError(
+          kept
+            ? `Your last change isn't saved yet. Keep this page open and we'll keep trying. ${messageOf(saveError)}`
+            : `That change wasn't saved. ${messageOf(saveError)}`,
+        );
+      },
+    }),
+  );
 
   const load = useCallback(async () => {
     const next = await api<Payload>(`/api/projects/${projectId}`);
-    setData(next);
+    setData({ ...next, project: withEdit(next.project, queue.unsaved()) });
     return next;
-  }, [projectId]);
+  }, [projectId, queue]);
+
+  // Send anything a lost connection left behind.
+  useEffect(() => {
+    const retry = () => queue.retry();
+    const onShow = () => document.visibilityState === "visible" && retry();
+    const timer = setInterval(retry, 15_000);
+    window.addEventListener("online", retry);
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", retry);
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, [queue]);
 
   useEffect(() => {
     void (async () => {
@@ -133,36 +174,12 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
     }
   }
 
-  async function save(edit: StateEdit) {
-    const ticket = ++saves.current;
-    setSaving("saving");
-    setError(null);
-    // Show the change right away; the server's copy replaces it below.
-    setData((current) => {
-      if (!current) return current;
-      const { understoodConcepts, ...fields } = edit;
-      const state = { ...current.project.state, ...fields };
-      if (understoodConcepts) {
-        state.keyConcepts = state.keyConcepts.map((concept) => ({
-          ...concept,
-          understood: understoodConcepts.includes(concept.id),
-        }));
-      }
-      return { ...current, project: { ...current.project, state } };
-    });
-    try {
-      const body = await api<{ project: Project }>(`/api/projects/${projectId}`, {
-        method: "PATCH",
-        body: edit,
-      });
-      if (ticket === saves.current) {
-        setData((current) => (current ? { ...current, project: body.project } : current));
-        setSaving("saved");
-      }
-    } catch (saveError) {
-      setSaving("idle");
-      setError(`That change wasn't saved. ${messageOf(saveError)}`);
-    }
+  function save(edit: StateEdit) {
+    // Show the change right away; the server's copy replaces it once saved.
+    setData((current) =>
+      current ? { ...current, project: withEdit(current.project, edit) } : current,
+    );
+    queue.push(edit);
   }
 
   async function savePaperById(openAlexId: string) {
@@ -260,7 +277,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
     save,
     reload,
     setProject: (next) =>
-      setData((current) => (current ? { ...current, project: next } : current)),
+      setData((current) => (current ? { ...current, project: withEdit(next, queue.unsaved()) } : current)),
     goTo,
     ask: (message) => {
       setView("coach");
@@ -282,7 +299,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
           </Button>
           <h1 className="min-w-0 flex-1 truncate font-semibold">{project.name}</h1>
           <p className="shrink-0 text-sm text-slate-400" role="status">
-            {saving === "saving" ? "Saving" : saving === "saved" ? "Saved" : ""}
+            {saving === "saving" ? "Saving" : saving === "saved" ? "Saved" : saving === "unsaved" ? "Not saved yet" : ""}
           </p>
         </header>
 

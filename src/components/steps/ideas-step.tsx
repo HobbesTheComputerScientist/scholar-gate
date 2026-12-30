@@ -41,7 +41,7 @@ export function IdeasStep() {
     event.preventDefault();
     const text = draft.trim();
     if (!text || hasBlanks) return;
-    void save({
+    save({
       candidateQuestions: [...ideas, { id: crypto.randomUUID(), text, notes: "" }],
     });
     setDraft("");
@@ -121,7 +121,7 @@ export function IdeasStep() {
                     maxLength={500}
                     label={`Question ${index + 1}`}
                     onSave={(text) =>
-                      void save({
+                      save({
                         candidateQuestions: ideas.map((row) =>
                           row.id === idea.id ? { ...row, text } : row,
                         ),
@@ -134,7 +134,7 @@ export function IdeasStep() {
                   size="icon"
                   aria-label={`Delete question ${index + 1}`}
                   onClick={() =>
-                    void save({ candidateQuestions: ideas.filter((row) => row.id !== idea.id) })
+                    save({ candidateQuestions: ideas.filter((row) => row.id !== idea.id) })
                   }
                 >
                   <Trash2 className="text-slate-400" aria-hidden />

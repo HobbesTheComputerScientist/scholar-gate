@@ -56,8 +56,15 @@ export function AutoField({
     const timer = setTimeout(flush, SAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [draft]);
-  // Save when leaving the step mid-sentence.
-  useEffect(() => () => flush(), []);
+  // Save when leaving the step mid-sentence, or when a phone switches apps.
+  useEffect(() => {
+    const onHide = () => document.visibilityState === "hidden" && flush();
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      flush();
+    };
+  }, []);
 
   const shared = {
     id,

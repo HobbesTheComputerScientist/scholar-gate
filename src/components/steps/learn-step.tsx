@@ -152,7 +152,7 @@ export function LearnStep() {
         ) : null}
         {!concept.understood && !concept.task ? (
           // Lessons written before ideas had tasks.
-          <Button onClick={() => void save({ understoodConcepts: [...understood, concept.id] })}>
+          <Button onClick={() => save({ understoodConcepts: [...understood, concept.id] })}>
             <Check aria-hidden /> Got it
           </Button>
         ) : last ? (
