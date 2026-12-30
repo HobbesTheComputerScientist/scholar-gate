@@ -215,6 +215,8 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
   function goTo(next: StepId) {
     show(next, "step");
     main.current?.scrollTo({ top: 0 });
+    // Keyboard and screen reader users land in the new step, not the old button.
+    requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
   }
 
   async function reload() {
@@ -378,13 +380,15 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
 
         <StepPills steps={steps} active={step} onSelect={goTo} />
 
-        <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[250px_minmax(0,1fr)_420px] print:block">
+        <main className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[250px_minmax(0,1fr)_420px] print:block">
           <StepSidebar steps={steps} active={step} onSelect={goTo} />
 
-          <main
+          <section
             ref={main}
+            tabIndex={-1}
+            aria-label={active.title}
             className={cn(
-              "relative min-h-0 overflow-y-auto lg:block print:block print:overflow-visible",
+              "relative outline-none min-h-0 overflow-y-auto lg:block print:block print:overflow-visible",
               view === "coach" && "hidden",
             )}
           >
@@ -399,9 +403,9 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
                 </>
               )}
             </div>
-          </main>
+          </section>
 
-          <aside
+          <section
             aria-label="Coach"
             className={cn(
               "min-h-0 border-slate-800 bg-slate-900/50 lg:block lg:border-l print:hidden",
@@ -422,8 +426,8 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
               onSend={(message) => void send(message)}
               onResolve={(id, action) => void resolve(id, action)}
             />
-          </aside>
-        </div>
+          </section>
+        </main>
 
         <nav className="hide-while-typing grid grid-cols-2 border-t border-slate-800 lg:hidden print:hidden" aria-label="View">
           {(

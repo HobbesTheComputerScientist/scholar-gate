@@ -36,9 +36,11 @@ const SECTIONS = [
 export default function PrivacyPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-10 px-4 py-6 sm:px-6">
-      <Link href="/" aria-label="Research Coach home">
-        <Logo />
-      </Link>
+      <header>
+        <Link href="/" aria-label="Research Coach home">
+          <Logo />
+        </Link>
+      </header>
       <main className="space-y-8 pb-20">
         <h1 className="text-3xl font-semibold tracking-tight">Privacy and AI</h1>
         {SECTIONS.map((section) => (
