@@ -27,7 +27,8 @@ Vercel publishes `main`, and republishes every time `main` changes.
 | `AI_DAILY_LIMIT_PER_USER` | optional | AI requests per person per day, 150 if unset |
 
    Leave out `GEMINI_API_KEY` if anyone under 18 will use the site: Google's
-   Gemini API terms don't allow that.
+   Gemini API terms don't allow that. A hosted app ignores the key anyway unless
+   `GEMINI_ALL_USERS_ARE_ADULTS=true`, which a student app must never set.
 4. **Deploy.** You get an address like `https://scholar-gate-xxxx.vercel.app`.
 
 ## 3. Tell Supabase about the new address

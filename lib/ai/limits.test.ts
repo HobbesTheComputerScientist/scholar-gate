@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getGeminiApiKey } from "@/lib/ai/gemini";
 import { DEFAULT_GROQ_MODELS, retryAfterMs } from "@/lib/ai/groq";
 import { AiBusyError, busyMessage, jsonCompletion, orBusy } from "@/lib/ai/json";
 import { handleApiError } from "@/lib/api/http";
@@ -76,5 +77,23 @@ describe("AI limits", () => {
     expect(response.headers.get("Retry-After")).toBe("864");
     expect(busyMessage(864_000)).toContain("about 15 minutes");
     expect(busyMessage()).toContain("about a minute");
+  });
+});
+
+describe("Gemini", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("stays off on a hosted site unless every user is an adult", () => {
+    vi.stubEnv("GEMINI_API_KEY", "test");
+    vi.stubEnv("GEMINI_ALL_USERS_ARE_ADULTS", "");
+    vi.stubEnv("VERCEL", "");
+    expect(getGeminiApiKey()).toBe("test");
+    vi.stubEnv("VERCEL", "1");
+    expect(getGeminiApiKey()).toBeUndefined();
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("NODE_ENV", "production");
+    expect(getGeminiApiKey()).toBeUndefined();
+    vi.stubEnv("GEMINI_ALL_USERS_ARE_ADULTS", "true");
+    expect(getGeminiApiKey()).toBe("test");
   });
 });

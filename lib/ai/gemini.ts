@@ -37,9 +37,16 @@ function unhealthy(): Map<string, number> {
   return globalForGemini.__researchCoachUnhealthyModels;
 }
 
+/**
+ * The key, if this app may use Gemini. Google's terms bar apps likely to be
+ * used by people under 18, so on a hosted site a key alone is not enough: the
+ * owner must also say that every user is an adult.
+ */
 export function getGeminiApiKey(): string | undefined {
   const key = process.env.GEMINI_API_KEY?.trim();
-  return key ? key : undefined;
+  if (!key) return undefined;
+  const hosted = process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
+  return hosted && process.env.GEMINI_ALL_USERS_ARE_ADULTS !== "true" ? undefined : key;
 }
 
 /** Primary model first, then fallbacks; recently failing models go last. */
