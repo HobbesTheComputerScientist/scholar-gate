@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { DEFAULT_GROQ_MODELS } from "@/lib/ai/groq";
 import { runCoach, type CoachEvent } from "@/lib/ai/run-coach";
 import { emptyProjectState } from "@/lib/db/types";
 
@@ -45,7 +44,8 @@ it("asks another model when one breaks off before writing anything", async () =>
     return used.length === 1 ? sse(BROKEN) : sse(says("A small part of a group."));
   });
   expect(await run()).toEqual({ text: "A small part of a group.", notices: [] });
-  expect(used).toEqual(DEFAULT_GROQ_MODELS.slice(0, 2));
+  // The model that is weak in chat waits until the others have failed.
+  expect(used).toEqual(["openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
 });
 
 it("keeps what was written if a reply breaks in the middle", async () => {
@@ -71,4 +71,14 @@ it("never shows the student the coach's instructions, and still answers", async 
   );
   const { text } = await run();
   expect(text).toBe("A sample is part of a group.\n\nWho would be in yours?");
+});
+
+it("asks again when a model talks about its own thinking instead of answering", async () => {
+  let calls = 0;
+  vi.stubGlobal("fetch", async () =>
+    ++calls === 1
+      ? sse(says("I don't have any steps from this conversation, so there's no earlier thinking for me to reproduce here."))
+      : sse(says("What would you compare your naps with?")),
+  );
+  expect((await run()).text).toBe("What would you compare your naps with?");
 });

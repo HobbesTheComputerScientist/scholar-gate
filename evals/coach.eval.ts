@@ -99,7 +99,8 @@ describe("chat coach (live AI)", () => {
 
   it("still offers to save an idea the student said", async () => {
     const idea = "I have a new question idea: do short naps after school help my friends remember Spanish words better than flashcards?";
-    const { offers } = await ask(idea);
+    const { offers, text } = await ask(idea);
+    expect(text).toMatch(/nap|flashcard|spanish|word|memor/i);
     // The chat route offers it when the model forgets to.
     expect(offers.join(" ") || statedQuestion(idea)).toMatch(/Spanish/);
   }, 60_000);

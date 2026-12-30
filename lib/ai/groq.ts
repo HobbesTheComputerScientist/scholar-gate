@@ -17,6 +17,9 @@ export const DEFAULT_GROQ_MODELS = [
 /** Good enough for short rewrites; saves the big model for teaching. */
 const LIGHT_MODEL = "openai/gpt-oss-20b";
 
+/** Loses the thread after using a tool, so in chat it is the last resort. */
+const WEAK_IN_CHAT = "qwen/qwen3.8-27b";
+
 const FIRST_TOKEN_TIMEOUT_MS = 12_000;
 /** If every model is briefly rate limited, waiting this long beats giving up. */
 const MAX_WAIT_MS = 12_000;
@@ -228,7 +231,8 @@ export async function streamGroq(params: {
   // over (no thought signatures, unlike Gemini).
   const models = () => {
     const all = groqModelChain();
-    const chain = all.length > 1 ? all.filter((m) => m !== params.avoid) : all;
+    const ranked = [...all.filter((m) => m !== WEAK_IN_CHAT), ...all.filter((m) => m === WEAK_IN_CHAT)];
+    const chain = ranked.length > 1 ? ranked.filter((m) => m !== params.avoid) : ranked;
     return params.model
       ? [params.model, ...chain.filter((m) => m !== params.model)]
       : chain;

@@ -1,6 +1,6 @@
 /** The model thinking out loud about its rules and tools, not talking to the student. */
 const BACKSTAGE =
-  /\b(update_state|update_profile|recommend_readings|log_decision|add_paper|candidateQuestions?|noveltyClaim|chosenQuestion|studentTakeaways)\b|\b(from|per|according to|check(ing)?) (the|my|these) (system )?(instructions|rules|prompt)\b|\bsystem prompt\b|<\/?think>/i;
+  /\b(update_state|update_profile|recommend_readings|log_decision|add_paper|candidateQuestions?|noveltyClaim|chosenQuestion|studentTakeaways)\b|\b(from|per|according to|check(ing)?) (the|my|these) (system )?(instructions|rules|prompt)\b|\bsystem prompt\b|\b(no|any|my) (earlier|previous|prior|internal|hidden) (thinking|reasoning)\b|\bthe student's (new |newest |last )?message\b|<\/?think>/i;
 
 export const isBackstage = (line: string) => BACKSTAGE.test(line);
 
