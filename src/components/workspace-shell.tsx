@@ -57,6 +57,27 @@ const PROFILE_LABELS: Record<string, string> = {
   constraints: "your limits",
 };
 
+/** Below this width the coach is a tab of its own (Tailwind's `lg`). */
+const isWide = () => window.matchMedia("(min-width: 1024px)").matches;
+
+/** Which step and tab the address points to, so Back, refresh, and links work. */
+function readAddress(): { step: StepId | null; view: "step" | "coach" } {
+  const query = new URL(window.location.href).searchParams;
+  const step = query.get("step");
+  return {
+    step: isStep(step) ? step : null,
+    view: query.get("view") === "coach" ? "coach" : "step",
+  };
+}
+
+function address(step: StepId, view: "step" | "coach"): URL {
+  const url = new URL(window.location.href);
+  url.searchParams.set("step", step);
+  if (view === "coach") url.searchParams.set("view", "coach");
+  else url.searchParams.delete("view");
+  return url;
+}
+
 const isStep = (value: string | null): value is StepId =>
   STEP_IDS.includes(value as StepId);
 
@@ -126,13 +147,28 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
       try {
         const next = await load();
         const steps = getSteps(next.project.state, next.papers, next.decisions.length);
-        const wanted = new URL(window.location.href).searchParams.get("step");
-        setStep(isStep(wanted) ? wanted : currentStep(steps));
+        const wanted = readAddress();
+        const first = wanted.step ?? currentStep(steps);
+        setStep(first);
+        setView(wanted.view);
+        window.history.replaceState(null, "", address(first, wanted.view));
       } catch (firstError) {
         setLoadError(messageOf(firstError));
       }
     })();
   }, [load]);
+
+  // The Back button or gesture returns to the last step instead of leaving.
+  useEffect(() => {
+    const onBack = () => {
+      const { step: earlier, view: tab } = readAddress();
+      if (earlier) setStep(earlier);
+      setView(tab);
+      main.current?.scrollTo({ top: 0 });
+    };
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, []);
 
   if (loadError) {
     return (
@@ -157,12 +193,17 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
   const steps = getSteps(project.state, papers, decisions.length);
   const active = steps.find((row) => row.id === step)!;
 
-  function goTo(next: StepId) {
+  function show(next: StepId, tab: "step" | "coach") {
+    // On a wide screen both are visible, so the tab isn't a place to go back to.
+    const to = isWide() ? "step" : tab;
+    const url = address(next, to);
+    if (url.href !== window.location.href) window.history.pushState(null, "", url);
     setStep(next);
-    setView("step");
-    const url = new URL(window.location.href);
-    url.searchParams.set("step", next);
-    window.history.replaceState(null, "", url);
+    setView(tab);
+  }
+
+  function goTo(next: StepId) {
+    show(next, "step");
     main.current?.scrollTo({ top: 0 });
   }
 
@@ -280,7 +321,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
       setData((current) => (current ? { ...current, project: withEdit(next, queue.unsaved()) } : current)),
     goTo,
     ask: (message) => {
-      setView("coach");
+      show(active.id, "coach");
       void send(message);
     },
     coachBusy: sending,
@@ -362,7 +403,7 @@ export function WorkspaceShell({ projectId }: { projectId: string }) {
               key={id}
               type="button"
               aria-pressed={view === id}
-              onClick={() => setView(id)}
+              onClick={() => show(active.id, id)}
               className={cn(
                 "flex min-h-14 items-center justify-center gap-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                 view === id ? "text-sky-300" : "text-slate-400",
