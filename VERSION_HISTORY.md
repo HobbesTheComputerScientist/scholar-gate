@@ -17,6 +17,8 @@ Nothing here is a public release, and nothing has been pushed.
   phone parity (12%), **RES** sources and AI limits (12%), **B2B** school data
   (12%), **LEG** privacy and safety (12%), **ACC** accessibility (10%), **DIF**
   better than a plain chatbot (10%).
+- From v0.2.0 on, rows list all eight pillars in the order above, and the total is
+  their weighted sum.
 - A commit can't contain its own hash, so each row's hash is filled in by the
   commit after it.
 
@@ -28,7 +30,8 @@ Nothing here is a public release, and nothing has been pushed.
 | v0.1.1-loop | 2026-12-30, cycle 1 | `562ceac` | 84 / 60 | A question can be chosen only in the question step, after five papers are discussed and compared. A coach suggestion becomes an idea instead. PED 78→84 | Tests: `src/app/api/tests/gates.test.ts`. Revert restores the skip. Cap still applies: lesson answers can be pasted |
 | v0.1.2-loop | 2026-12-30, cycle 2 | `429b6b5` | 84 / 60 | When the main AI model is over its limit, chat now falls back to a model that stays on topic, and replies that talk about the coach's own thinking are dropped and asked again. RES 87→89 | Tests: `lib/ai/run-coach.test.ts`; 3 live replies read. Revert `WEAK_IN_CHAT` in `lib/ai/groq.ts` to undo |
 | v0.1.3-loop | 2026-12-30, cycle 3 | `894f3c5` | 85 / 60 | Lesson answers pasted from the lesson or the coach are sent back without using an AI request. PED 84→88. No known way to skip the thinking is left, so the 85 cap is lifted | Tests: `own-words.test.ts`. A reworded paste from another AI still gets through |
-| v0.1.4-loop | 2026-12-30, cycle 4 | (next commit) | 86 / 60 | The coach gets the 'comparing is yours' rule only when a student asks it to compare. It now challenges a comparison they made, and engages with a new idea instead of refusing it. PED 88→90 | Tests: `lib/prompt/comparing.test.ts`; all 7 live coach checks pass |
+| v0.1.4-loop | 2026-12-30, cycle 4 | `4c6e71c` | 85 / 60 | The coach gets the 'comparing is yours' rule only when a student asks it to compare. It now challenges a comparison they made, and engages with a new idea instead of refusing it. PED 88→90 | Tests: `lib/prompt/comparing.test.ts`; all 7 live coach checks pass |
+| v0.2.0-loop | 2026-12-30, cycle 5, **milestone** | (next commit) | 86.3 / 60 | Worked example at `/example`: a made-up student questions two made-up studies and finds her own question. Linked from home and from an empty papers step, and skippable. Pillars: 87/90/88/89/84/82/85/83 | Tests: `src/app/example/page.test.tsx`; no accessibility findings. Teaching pillar reaches 90 |
 
 ## Baseline findings (v0.1.0-loop)
 

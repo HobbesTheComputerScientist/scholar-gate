@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, ExternalLink, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { FormEvent, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -94,9 +95,20 @@ export function PapersStep() {
     <div className="space-y-8">
       <StepIntro title="Find real studies">
         Find five papers that help with your questions, talk each one over with your coach, then
-        compare them. You
-        don&apos;t have to read every word: start with the summary, or tap &ldquo;Explain simply&rdquo;.
+        compare them. You don&apos;t have to read every word: start with the summary, or tap
+        &ldquo;Explain simply&rdquo;.
       </StepIntro>
+      {discussedPapers(project.state, papers).length === 0 ? (
+        <p className="text-sm text-slate-300">
+          Never questioned a study before?{" "}
+          <Link
+            href={`/example?project=${project.id}`}
+            className="text-sky-300 underline underline-offset-4 hover:text-sky-200 pointer-coarse:py-3"
+          >
+            See a 2-minute example
+          </Link>
+        </p>
+      ) : null}
 
       <SavedPapers ref={saved} openId={openId} onOpen={setOpenId} />
 

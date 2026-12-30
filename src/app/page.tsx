@@ -322,6 +322,9 @@ export default function HomePage() {
             The coach teaches and gives feedback, but the ideas and the words stay yours. It
             won&apos;t write your paper.
           </p>
+          <Button asChild variant="outline">
+            <Link href="/example">See a 2-minute example</Link>
+          </Button>
         </section>
       </main>
 
