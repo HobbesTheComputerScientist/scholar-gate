@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, ExternalLink, FileText, MessageCircle, Play, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ExternalLink, FileText, MessageCircle, Play, Plus, Trash2, X } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,13 @@ import {
   type LearningLink,
   type Project,
 } from "@/lib/db/types";
+import { LENGTHS, LESSON_LENGTHS, MAX_IDEAS, MIN_IDEAS, type LessonLength } from "@/lib/lesson";
 import { isInterestSpecific } from "@/lib/phases/gates";
 import { cn } from "@/lib/utils";
 import { AiNote, Chip, ConfirmBox, ErrorNote, StepIntro, Working } from "@/src/components/ui-bits";
 import { useWorkspace } from "@/src/components/workspace-context";
+
+type NewLesson = { level?: ExperienceLevel; length?: LessonLength };
 
 export function LearnStep() {
   const { project, save, setProject, goTo } = useWorkspace();
@@ -30,21 +33,21 @@ export function LearnStep() {
   });
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** A new level waiting for the student's OK, because it erases their answers. */
-  const [newLevel, setNewLevel] = useState<ExperienceLevel | null>(null);
+  /** A new lesson waiting for the student's OK, because it erases their answers. */
+  const [asking, setAsking] = useState<NewLesson | null>(null);
   const requested = useRef(false);
   const top = useRef<HTMLOListElement>(null);
   const ready = isInterestSpecific(interest);
 
   const answered = concepts.filter((row) => row.response || row.guess).length;
 
-  async function writeLesson(level?: ExperienceLevel) {
-    setNewLevel(null);
+  async function writeLesson(next: NewLesson = {}) {
+    setAsking(null);
     setWriting(true);
     setError(null);
     try {
       const body = await api<{ project: Project }>(`/api/projects/${project.id}/lesson`, {
-        body: { level },
+        body: next,
       });
       setIndex(0);
       setProject(body.project);
@@ -79,7 +82,8 @@ export function LearnStep() {
     return (
       <div className="space-y-6">
         <StepIntro title="Learn the basics">
-          Five ideas that will help you ask better questions, with something to try in each one.
+          The key ideas behind your topic, with something to try in each one. Your coach picks how many
+          you need, and you can add or remove some.
         </StepIntro>
         {error ? (
           <div className="space-y-3">
@@ -109,6 +113,9 @@ export function LearnStep() {
   const allDone = understood.length === concepts.length;
   const last = index === concepts.length - 1;
 
+  const request = (next: NewLesson) =>
+    answered > 0 ? setAsking(next) : void writeLesson(next);
+
   function show(next: number) {
     setIndex(next);
     top.current?.scrollIntoView({ block: "start" });
@@ -117,7 +124,7 @@ export function LearnStep() {
   return (
     <div className="space-y-6">
       <StepIntro title="Learn the basics">
-        Guess first, then read, then try it yourself. Your quiz is based on these five ideas.
+        Guess first, then read, then try it yourself. Your quiz is based on {concepts.length === 1 ? "this idea" : `these ${concepts.length} ideas`}.
       </StepIntro>
 
       <ol ref={top} className="flex scroll-mt-6 gap-2" aria-label="Key ideas">
@@ -171,43 +178,173 @@ export function LearnStep() {
         )}
       </div>
 
+      <AdjustLesson
+        concept={concept}
+        onAdded={(count) => show(count - 1)}
+        onRemoved={() => show(Math.max(0, index - 1))}
+      />
+
       <details className="border-t border-slate-800 pt-5 text-sm text-slate-300">
         <summary className="cursor-pointer hover:text-slate-100 pointer-coarse:py-3">
-          Level: {LEVELS[experienceLevel].name}. Too easy or too hard?
+          Get a different lesson (level now: {LEVELS[experienceLevel].name})
         </summary>
-        <div className="mt-4 space-y-3">
-          <p className="text-slate-400">
-            Pick a level to get a new lesson. Your quiz and coach change to match.
-          </p>
-          <ul className="divide-y divide-slate-800 rounded-xl border border-slate-800">
-            {EXPERIENCE_LEVELS.map((level) => (
-              <li key={level}>
-                <button
-                  type="button"
-                  className="w-full px-4 py-3 text-left hover:bg-slate-800/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  onClick={() => (answered > 0 ? setNewLevel(level) : void writeLesson(level))}
-                >
-                  <span className="font-medium text-slate-100">{LEVELS[level].name}</span>
-                  {level === experienceLevel ? <span className="text-sky-300"> (yours now)</span> : null}
-                  <span className="block text-slate-400">{LEVELS[level].about}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {newLevel ? (
+        <div className="mt-4 space-y-5">
+          <OptionList
+            title="Too long or too short?"
+            options={LESSON_LENGTHS.map((id) => ({ id, ...LENGTHS[id] }))}
+            onPick={(length) => request({ length })}
+          />
+          <OptionList
+            title="Too easy or too hard? Your quiz and coach change to match."
+            options={EXPERIENCE_LEVELS.map((id) => ({ id, ...LEVELS[id] }))}
+            current={experienceLevel}
+            onPick={(level) => request({ level })}
+          />
+          {asking ? (
             <ConfirmBox
-              question={`Get a new ${LEVELS[newLevel].name} lesson?`}
+              question={`Get a new ${asking.level ? LEVELS[asking.level].name : LENGTHS[asking.length ?? "auto"].name} lesson?`}
               detail={`This erases this lesson and your answers to ${answered} of its ${concepts.length} ideas. You can't get them back. Your question ideas, papers, and chat stay.`}
               confirm="Erase and get a new lesson"
               cancel="Keep this lesson"
-              onConfirm={() => void writeLesson(newLevel)}
-              onCancel={() => setNewLevel(null)}
+              onConfirm={() => void writeLesson(asking)}
+              onCancel={() => setAsking(null)}
             />
           ) : null}
         </div>
       </details>
       {error ? <ErrorNote>{error}</ErrorNote> : null}
     </div>
+  );
+}
+
+function OptionList<T extends string>({
+  title,
+  options,
+  current,
+  onPick,
+}: {
+  title: string;
+  options: { id: T; name: string; about: string }[];
+  current?: T;
+  onPick: (id: T) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <p className="text-slate-400">{title}</p>
+      <ul className="divide-y divide-slate-800 rounded-xl border border-slate-800">
+        {options.map((option) => (
+          <li key={option.id}>
+            <button
+              type="button"
+              className="w-full px-4 py-3 text-left hover:bg-slate-800/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              onClick={() => onPick(option.id)}
+            >
+              <span className="font-medium text-slate-100">{option.name}</span>
+              {option.id === current ? <span className="text-sky-300"> (yours now)</span> : null}
+              <span className="block text-slate-400">{option.about}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Add an idea about anything, or drop this one. Other answers are kept. */
+function AdjustLesson({
+  concept,
+  onAdded,
+  onRemoved,
+}: {
+  concept: KeyConcept;
+  onAdded: (count: number) => void;
+  onRemoved: () => void;
+}) {
+  const { project, setProject } = useWorkspace();
+  const count = project.state.keyConcepts.length;
+  const [wants, setWants] = useState("");
+  const [busy, setBusy] = useState<"add" | "remove" | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function change(kind: "add" | "remove") {
+    setBusy(kind);
+    setRemoving(null);
+    setError(null);
+    try {
+      const body = await api<{ project: Project }>(`/api/projects/${project.id}/lesson/ideas`, {
+        method: kind === "add" ? "POST" : "DELETE",
+        body: kind === "add" ? { wants } : { conceptId: concept.id },
+      });
+      setProject(body.project);
+      if (kind === "add") {
+        setWants("");
+        onAdded(body.project.state.keyConcepts.length);
+      } else {
+        onRemoved();
+      }
+    } catch (changeError) {
+      setError(messageOf(changeError));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="space-y-3 border-t border-slate-800 pt-5" aria-labelledby="adjust-heading">
+      <h3 id="adjust-heading" className="font-medium">
+        Make this lesson yours
+      </h3>
+      {count < MAX_IDEAS ? (
+        <form
+          className="space-y-2"
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            if (!busy) void change("add");
+          }}
+        >
+          <label htmlFor="wants" className="block text-sm text-slate-300">
+            What else do you want to learn about? Leave it empty and your coach will pick.
+          </label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              id="wants"
+              value={wants}
+              maxLength={200}
+              autoComplete="off"
+              disabled={busy !== null}
+              onChange={(event) => setWants(event.target.value)}
+            />
+            <Button type="submit" variant="outline" disabled={busy !== null}>
+              {busy === "add" ? <Working>Writing it</Working> : <><Plus aria-hidden /> Add an idea</>}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <p className="text-sm text-slate-400">Your lesson is full at {MAX_IDEAS} ideas. Remove one to make room.</p>
+      )}
+      {count > MIN_IDEAS ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={busy !== null}
+          onClick={() => (concept.response || concept.guess ? setRemoving(concept.id) : void change("remove"))}
+        >
+          <Trash2 aria-hidden /> Remove &ldquo;{concept.title}&rdquo;
+        </Button>
+      ) : null}
+      {removing === concept.id ? (
+        <ConfirmBox
+          question={`Remove "${concept.title}"?`}
+          detail="What you wrote for this idea goes too, and you can't get it back. Your other answers stay."
+          confirm="Remove idea"
+          cancel="Keep it"
+          onConfirm={() => void change("remove")}
+          onCancel={() => setRemoving(null)}
+        />
+      ) : null}
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+    </section>
   );
 }
 

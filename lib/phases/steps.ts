@@ -32,7 +32,7 @@ export type Step = {
 
 const COPY: Record<StepId, { title: string; goal: string }> = {
   topic: { title: "Your topic", goal: "Say what you're curious about" },
-  learn: { title: "Learn the basics", goal: "Work through five key ideas" },
+  learn: { title: "Learn the basics", goal: "Work through the key ideas" },
   ideas: { title: "Question ideas", goal: "Write two, think one through" },
   quiz: { title: "Quiz", goal: "15 questions on your lesson" },
   papers: { title: "Find papers", goal: "Discuss five, then compare" },
