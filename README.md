@@ -66,5 +66,7 @@ npm run build   # production build
 
 - `docs/HOSTING.md`: put it online, step by step
 - `docs/SCHOOLS.md`: what a school can see, and what's left before one can use it
+- `docs/POLICY_CHECKLIST.md`: what is kept, for how long, and what to settle first (not legal advice)
 - `docs/PRODUCT.md`: product spec
+- `VERSION_HISTORY.md`: scored changes, cycle by cycle
 - `CLAUDE.md`: architecture and conventions for contributors and AI agents

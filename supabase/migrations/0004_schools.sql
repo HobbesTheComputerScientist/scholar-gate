@@ -446,6 +446,22 @@ $$;
 revoke all on function app.delete_expired_submissions() from public;
 grant execute on function app.delete_expired_submissions() to service_role;
 
+-- The log is kept long enough to answer a school's questions, not forever.
+create or replace function app.delete_old_audit(keep_days int default 1095)
+returns int language plpgsql security definer set search_path = '' as $$
+declare n int;
+begin
+  -- A typo must not wipe the record of who opened what.
+  if keep_days is null or keep_days < 365 then
+    raise exception 'Keep the log for at least a year.';
+  end if;
+  delete from public.audit_log where created_at < now() - make_interval(days => keep_days);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function app.delete_old_audit(int) from public;
+grant execute on function app.delete_old_audit(int) to service_role;
+
 -- Lets a signed-in person delete their account and everything they own.
 create or replace function public.delete_own_account()
 returns void language plpgsql security definer set search_path = '' as $$

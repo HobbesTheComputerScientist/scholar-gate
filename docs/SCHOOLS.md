@@ -44,11 +44,11 @@ Engineering:
 - [ ] Run migrations 0003 and 0004 on a copy of the live database first, then live
 - [ ] Invitations or class codes (only the server can add people today)
 - [ ] Class, hand-in, and teacher screens
-- [ ] Turn on daily `select app.delete_expired_submissions();`
+- [ ] Turn on daily `select app.delete_expired_submissions(), app.delete_old_audit();`
 - [ ] Shared AI limits per school (today they are per person, per server)
 - [ ] A paid AI plan: the free one covers about 5 students a day
 
-Not engineering:
+Not engineering (more in `docs/POLICY_CHECKLIST.md`):
 - [ ] A signed data agreement with the school, and its list of outside services
       (Vercel, Supabase, Groq, OpenAlex, Wikipedia, YouTube)
 - [ ] The AI provider's written terms for users under 18

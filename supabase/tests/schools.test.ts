@@ -262,6 +262,18 @@ describe("schools", () => {
     expect(await count(north.student, "projects")).toBe(2);
   });
 
+  it("clears only old audit entries, and only for the server", async () => {
+    await expect(t.as(south.admin, "select app.delete_old_audit()")).rejects.toThrow(DENIED);
+    await expect(t.server("select app.delete_old_audit(1)")).rejects.toThrow(/at least a year/);
+    const total = async () => (await t.server<{ n: number }>("select count(*)::int as n from audit_log"))[0].n;
+    const before = await total();
+    await t.db.query(
+      "update audit_log set created_at = now() - interval '4 years' where id = (select min(id) from audit_log)",
+    );
+    expect((await t.server<{ n: number }>("select app.delete_old_audit() as n"))[0].n).toBe(1);
+    expect(await total()).toBe(before - 1);
+  });
+
   it("deletes an account with everything it owns, and nothing else", async () => {
     await expect(t.as(north.admin, "select delete_own_account()")).rejects.toThrow(/someone else an admin/);
     await expect(t.as(null, "select delete_own_account()")).rejects.toThrow(DENIED);
